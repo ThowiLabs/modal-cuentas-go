@@ -1,0 +1,14 @@
+# Ejemplo de cuentas.toml (junto al ejecutable).
+# Copiar a cuentas.toml y rellenar con los tokens reales.
+# NUNCA subir cuentas.toml con tokens reales al repositorio.
+# Este archivo de ejemplo no contiene credenciales validas.
+
+[presupuesto]
+# Presupuesto mensual por cuenta en dolares (plan Starter: $30).
+mensual = 30.0
+
+# Una tabla por cuenta. El nombre es el perfil.
+# [nombre-de-la-cuenta]
+# token_id = "ak-PEGAR_AQUI_EL_TOKEN_ID"
+# token_secret = "PEGAR_AQUI_EL_TOKEN_SECRET"
+# active = true

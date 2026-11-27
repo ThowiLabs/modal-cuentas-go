@@ -1,0 +1,8 @@
+# Binario compilado
+modal-cuentas-go.exe
+modal-cuentas-go
+# Cuentas locales (pueden contener tokens; nunca al repo)
+cuentas.toml
+# Scripts de trabajo temporal en la maquina de desarrollo
+recon*.py
+setup*.cmd
