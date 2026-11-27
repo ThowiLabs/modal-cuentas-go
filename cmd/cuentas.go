@@ -4,14 +4,26 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
 )
 
+// parseMonto convierte un texto a importe en dolares. Sale con error si
+// no es un numero valido mayor que cero.
+func parseMonto(texto string) float64 {
+	monto, err := strconv.ParseFloat(texto, 64)
+	if err != nil || monto <= 0 {
+		fmt.Fprintf(os.Stderr, "error: el monto %q no es un importe valido mayor que cero\n", texto)
+		os.Exit(2)
+	}
+	return monto
+}
+
 // Cuentas ejecuta el subcomando cuentas: listar, agregar, activa y sin-uso.
 func Cuentas(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite>")
 		os.Exit(2)
 	}
 	switch args[0] {
@@ -23,6 +35,8 @@ func Cuentas(args []string) {
 		cuentasActiva(args[1:])
 	case "sin-uso":
 		cuentasSinUso(args[1:])
+	case "limite":
+		cuentasLimite(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "subcomando desconocido: cuentas %s\n", args[0])
 		os.Exit(2)
@@ -42,14 +56,18 @@ func cuentasListar(args []string) {
 	if err != nil {
 		salirError(err)
 	}
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
 	fmt.Printf("Cuentas (%d) en %s:\n", len(lista), ruta)
-	fmt.Printf("%-28s %s\n", "CUENTA", "ACTIVA")
+	fmt.Printf("%-28s %10s %s\n", "CUENTA", "LIMITE", "ACTIVA")
 	for _, p := range lista {
 		activa := ""
 		if p.Activo {
 			activa = "si"
 		}
-		fmt.Printf("%-28s %s\n", p.Nombre, activa)
+		fmt.Printf("%-28s %10s %s\n", p.Nombre, dinero(limites.Para(p.Nombre)), activa)
 	}
 }
 
@@ -147,4 +165,74 @@ func cuentasSinUso(args []string) {
 	if encontradas == 0 {
 		fmt.Println("Ninguna cuenta esta sin uso ni con el credito intacto.")
 	}
+}
+
+// cuentasLimite gestiona el limite de gasto por cuenta, guardado en la
+// tabla [limites] del archivo de cuentas:
+//
+//	cuentas limite <cuenta> <monto>   limite propio para una cuenta
+//	cuentas limite --todas <monto>    el mismo limite para todas
+//	cuentas limite                    lista los limites actuales
+//
+// El limite es un tope de gasto: lo usable de una cuenta es
+// max(0, limite - gastado). El limite por defecto es $29. Sin
+// argumentos solo lista; nunca toca los tokens.
+func cuentasLimite(args []string) {
+	fs := flag.NewFlagSet("cuentas limite", flag.ExitOnError)
+	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
+	todas := fs.Bool("todas", false, "poner el mismo limite para todas las cuentas (quita los limites propios)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas limite --todas <monto> [--config RUTA]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas limite [--config RUTA]")
+		fmt.Fprintln(os.Stderr, "Limite de gasto por cuenta (tope: usable = limite - gastado, nunca negativo). Por defecto $29.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+
+	lista, _, ruta, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+
+	// Sin argumentos: listar los limites actuales.
+	if fs.NArg() == 0 && !*todas {
+		limites, err := cuentas.LeerLimites(ruta)
+		if err != nil {
+			salirError(err)
+		}
+		fmt.Printf("Limites de gasto en %s (por defecto %s):\n", ruta, dinero(limites.PorDefecto))
+		fmt.Printf("%-28s %10s\n", "CUENTA", "LIMITE")
+		for _, p := range lista {
+			fmt.Printf("%-28s %10s\n", p.Nombre, dinero(limites.Para(p.Nombre)))
+		}
+		return
+	}
+
+	var monto float64
+	if *todas {
+		if fs.NArg() != 1 {
+			fs.Usage()
+			os.Exit(2)
+		}
+		monto = parseMonto(fs.Arg(0))
+		if err := cuentas.EstablecerLimiteTodas(ruta, monto); err != nil {
+			salirError(err)
+		}
+		fmt.Printf("Limite de %s para todas las cuentas (%d) en %s.\n", dinero(monto), len(lista), ruta)
+		return
+	}
+
+	if fs.NArg() != 2 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	nombre := fs.Arg(0)
+	if _, err := cuentas.Buscar(lista, nombre); err != nil {
+		salirError(err)
+	}
+	monto = parseMonto(fs.Arg(1))
+	if err := cuentas.EstablecerLimite(ruta, nombre, monto); err != nil {
+		salirError(err)
+	}
+	fmt.Printf("Limite de %s para la cuenta %q en %s.\n", dinero(monto), nombre, ruta)
 }

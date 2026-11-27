@@ -9,9 +9,13 @@
 //	modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO
 //	modal-cuentas-go cuentas activa <nombre>
 //	modal-cuentas-go cuentas sin-uso
+//	modal-cuentas-go cuentas limite <cuenta> <monto>
+//	modal-cuentas-go cuentas limite --todas <monto>
 //	modal-cuentas-go credito [--cuenta NOMBRE] [--json] [--total]
 //	modal-cuentas-go credito historial [--dias N] [--local]
 //	modal-cuentas-go credito guardar
+//	modal-cuentas-go precios [--actualizar]
+//	modal-cuentas-go horas <gpu> [--cuenta NOMBRE]
 //	modal-cuentas-go apps listar [--cuenta NOMBRE] [--con-url]
 //	modal-cuentas-go apps buscar <texto>
 //	modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]
@@ -35,7 +39,7 @@ import (
 )
 
 // Version del CLI.
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 func ayuda() {
 	fmt.Printf(`modal-cuentas-go %s: gestion multi-cuenta de Modal, 100%% en Go.
@@ -45,9 +49,13 @@ Uso:
   modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar]
   modal-cuentas-go cuentas activa <nombre>
   modal-cuentas-go cuentas sin-uso
+  modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA]
+  modal-cuentas-go cuentas limite --todas <monto> [--config RUTA]
   modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]
   modal-cuentas-go credito historial [--dias N] [--local] [--json]
   modal-cuentas-go credito guardar
+  modal-cuentas-go precios [--actualizar] [--json]
+  modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
   modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
   modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url]
   modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]
@@ -83,6 +91,10 @@ func main() {
 		cmd.Cuentas(os.Args[2:])
 	case "credito":
 		cmd.Credito(os.Args[2:])
+	case "precios":
+		cmd.Precios(os.Args[2:])
+	case "horas":
+		cmd.Horas(os.Args[2:])
 	case "apps":
 		cmd.Apps(os.Args[2:])
 	case "proyectos":

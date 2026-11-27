@@ -7,6 +7,13 @@
 # Presupuesto mensual por cuenta en dolares (plan Starter: $30).
 mensual = 30.0
 
+[limites]
+# Tope de gasto por cuenta en dolares. Lo usable de una cuenta es
+# max(0, limite - gastado). Por defecto $29 para todas.
+por_defecto = 29.0
+# Limite propio para una cuenta (descomentar y poner el nombre real):
+# cuenta-ejemplo = 10.0
+
 # Una tabla por cuenta. El nombre es el perfil.
 # [nombre-de-la-cuenta]
 # token_id = "ak-PEGAR_AQUI_EL_TOKEN_ID"

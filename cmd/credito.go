@@ -20,6 +20,7 @@ type creditoJSON struct {
 	Cuenta            string             `json:"cuenta"`
 	Gastado           float64            `json:"gastado"`
 	Libre             float64            `json:"libre"`
+	Limite            float64            `json:"limite"`
 	Usable            float64            `json:"usable"`
 	Presupuesto       float64            `json:"presupuesto"`
 	CobroReal         float64            `json:"cobro_real"`
@@ -39,7 +40,9 @@ type creditoJSON struct {
 // (Python), el restante es presupuesto mensual - gasto del ciclo en curso.
 // El presupuesto por defecto es $30 (plan Starter) y se puede cambiar con
 // --presupuesto o con la tabla [presupuesto] del archivo de cuentas. El
-// usable es el libre con tope de $29 por cuenta.
+// usable de cada cuenta es lo que queda de SU limite de gasto
+// (tabla [limites] del archivo de cuentas, por defecto $29):
+// usable = max(0, limite - gastado).
 func Credito(args []string) {
 	if len(args) > 0 {
 		switch args[0] {
@@ -56,7 +59,7 @@ func Credito(args []string) {
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares (por defecto: 30 o el de [presupuesto] del archivo de cuentas)")
 	enJSON := fs.Bool("json", false, "salida en JSON")
-	total := fs.Bool("total", false, "mostrar tambien el total con el usable (tope $29 por cuenta) y la proyeccion de horas por GPU")
+	total := fs.Bool("total", false, "mostrar tambien el total con el usable (con el limite de cada cuenta) y la proyeccion de horas por GPU")
 	alarmaCuenta := fs.Float64("alarma-cuenta", 0, "avisar si alguna cuenta baja de este libre en dolares (0: usar [alarmas] del archivo de cuentas)")
 	alarmaTotal := fs.Float64("alarma-total", 0, "avisar si el libre total baja de este importe en dolares (0: usar [alarmas] del archivo de cuentas)")
 	guardar := fs.Bool("guardar", false, "guardar una instantanea del gasto en gasto-historial.json junto al ejecutable")
@@ -80,6 +83,10 @@ func Credito(args []string) {
 	if err != nil {
 		salirError(err)
 	}
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
 
 	resultados := resumenes(lista)
 
@@ -92,7 +99,8 @@ func Credito(args []string) {
 			} else {
 				item.Gastado = r.Valor.Gastado
 				item.Libre = presupuesto - r.Valor.Gastado
-				item.Usable = costos.Usable(item.Libre)
+				item.Limite = limites.Para(r.Perfil.Nombre)
+				item.Usable = costos.UsableConLimite(r.Valor.Gastado, item.Limite)
 				item.CobroReal = r.Valor.CobroReal
 				item.CreditosAplicados = r.Valor.CreditosAplicados
 				item.Desglose = r.Valor.Desglose
@@ -112,20 +120,22 @@ func Credito(args []string) {
 	}
 
 	fmt.Printf("Credito (presupuesto %s por cuenta, archivo %s):\n", dinero(presupuesto), ruta)
-	fmt.Printf("%-28s %10s %10s %10s %10s %12s\n", "CUENTA", "GASTADO", "LIBRE", "USABLE", "COBRO REAL", "CREDITO PLAN")
-	var totalGastado, totalLibre, totalUsable float64
+	fmt.Printf("%-28s %10s %10s %10s %10s %10s %12s\n", "CUENTA", "GASTADO", "LIBRE", "LIMITE", "USABLE", "COBRO REAL", "CREDITO PLAN")
+	var totalGastado, totalLibre, totalLimite, totalUsable float64
 	for _, r := range resultados {
 		if r.Error != nil {
 			fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
 			continue
 		}
 		libre := presupuesto - r.Valor.Gastado
-		usable := costos.Usable(libre)
+		limite := limites.Para(r.Perfil.Nombre)
+		usable := costos.UsableConLimite(r.Valor.Gastado, limite)
 		totalGastado += r.Valor.Gastado
 		totalLibre += libre
+		totalLimite += limite
 		totalUsable += usable
-		fmt.Printf("%-28s %10s %10s %10s %10s %12s\n",
-			r.Perfil.Nombre, dinero(r.Valor.Gastado), dinero(libre), dinero(usable),
+		fmt.Printf("%-28s %10s %10s %10s %10s %10s %12s\n",
+			r.Perfil.Nombre, dinero(r.Valor.Gastado), dinero(libre), dinero(limite), dinero(usable),
 			dinero(r.Valor.CobroReal), dinero(r.Valor.CreditosAplicados))
 		if len(r.Valor.Desglose) > 0 {
 			claves := make([]string, 0, len(r.Valor.Desglose))
@@ -138,10 +148,11 @@ func Credito(args []string) {
 			}
 		}
 	}
-	fmt.Printf("%-28s %10s %10s %10s\n", "TOTAL", dinero(totalGastado), dinero(totalLibre), dinero(totalUsable))
+	fmt.Printf("%-28s %10s %10s %10s %10s\n", "TOTAL", dinero(totalGastado), dinero(totalLibre), dinero(totalLimite), dinero(totalUsable))
 	if *total {
 		imprimirProyecciones(totalUsable)
 	}
+	revisarLimites(resultados, limites)
 
 	// Alarmas: los flags mandan; si son 0, se usa [alarmas] del archivo.
 	limCuenta, limTotal := *alarmaCuenta, *alarmaTotal
@@ -155,7 +166,7 @@ func Credito(args []string) {
 			}
 		}
 	}
-	revisarAlarmas(resultados, presupuesto, limCuenta, limTotal)
+	revisarAlarmas(resultados, presupuesto, limCuenta, limTotal, limites)
 
 	if *guardar {
 		guardarInstantaneas(resultados, presupuesto)
@@ -174,9 +185,9 @@ func resumenes(lista []cuentas.Perfil) []resultado[*modalapi.Resumen] {
 	})
 }
 
-// totales suma gastado, libre y usable (tope $29 por cuenta) de unos
-// resultados de credito.
-func totales(resultados []resultado[*modalapi.Resumen], presupuesto float64) (gastado, libre, usable float64) {
+// totales suma gastado, libre y usable (con el limite de cada cuenta)
+// de unos resultados de credito.
+func totales(resultados []resultado[*modalapi.Resumen], presupuesto float64, limites cuentas.Limites) (gastado, libre, usable float64) {
 	for _, r := range resultados {
 		if r.Error != nil {
 			continue
@@ -184,9 +195,29 @@ func totales(resultados []resultado[*modalapi.Resumen], presupuesto float64) (ga
 		l := presupuesto - r.Valor.Gastado
 		gastado += r.Valor.Gastado
 		libre += l
-		usable += costos.Usable(l)
+		usable += costos.UsableConLimite(r.Valor.Gastado, limites.Para(r.Perfil.Nombre))
 	}
 	return gastado, libre, usable
+}
+
+// revisarLimites avisa cuando una cuenta esta cerca de su limite de
+// gasto (usable <= max($2, 10% del limite)) o ya lo supero (usable $0).
+func revisarLimites(resultados []resultado[*modalapi.Resumen], limites cuentas.Limites) {
+	for _, r := range resultados {
+		if r.Error != nil {
+			continue
+		}
+		limite := limites.Para(r.Perfil.Nombre)
+		usable := costos.UsableConLimite(r.Valor.Gastado, limite)
+		switch {
+		case usable == 0:
+			fmt.Printf("AVISO: la cuenta %s esta sobre su limite de %s (gastado %s, usable $0.00).\n",
+				r.Perfil.Nombre, dinero(limite), dinero(r.Valor.Gastado))
+		case usable <= max(2.0, limite*0.10):
+			fmt.Printf("AVISO: la cuenta %s esta cerca de su limite de %s (usable %s).\n",
+				r.Perfil.Nombre, dinero(limite), dinero(usable))
+		}
+	}
 }
 
 // imprimirProyecciones muestra cuantas horas de cada GPU cubre un
@@ -194,14 +225,14 @@ func totales(resultados []resultado[*modalapi.Resumen], presupuesto float64) (ga
 func imprimirProyecciones(importe float64) {
 	fmt.Printf("Con %s usable:\n", dinero(importe))
 	for _, p := range costos.Proyecciones(importe) {
-		fmt.Printf("  %-5s %8.1f h (%s/h)\n", p.GPU, p.Horas, dinero(costos.Tarifas[p.GPU]))
+		fmt.Printf("  %-12s %8.1f h (%s/h)\n", p.GPU, p.Horas, dinero(costos.Tarifas[p.GPU]))
 	}
 }
 
 // revisarAlarmas avisa (sin salir con error) cuando una cuenta o el total
 // bajan del limite. Un limite 0 significa "sin alarma".
-func revisarAlarmas(resultados []resultado[*modalapi.Resumen], presupuesto, limCuenta, limTotal float64) {
-	_, totalLibre, _ := totales(resultados, presupuesto)
+func revisarAlarmas(resultados []resultado[*modalapi.Resumen], presupuesto, limCuenta, limTotal float64, limites cuentas.Limites) {
+	_, totalLibre, _ := totales(resultados, presupuesto, limites)
 	if limCuenta > 0 {
 		for _, r := range resultados {
 			if r.Error != nil {

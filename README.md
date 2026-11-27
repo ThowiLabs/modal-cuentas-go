@@ -5,14 +5,19 @@ herramienta, 100% en Go. Consume la API de Modal directamente, sin llamar al
 CLI de Python, salvo el despliegue, que en v2 se delega al CLI de Python
 porque el SDK de Go no lo cubre.
 
-## Comandos (v2)
+## Comandos (v0.3.0)
 
 ```text
 modal-cuentas-go cuentas listar
 modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar]
 modal-cuentas-go cuentas activa <nombre>
 modal-cuentas-go cuentas sin-uso
+modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA]
+modal-cuentas-go cuentas limite --todas <monto> [--config RUTA]
+modal-cuentas-go cuentas limite [--config RUTA]
 modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]
+modal-cuentas-go precios [--actualizar] [--json]
+modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
 modal-cuentas-go credito historial [--dias N] [--local] [--json]
 modal-cuentas-go credito guardar
 modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
@@ -42,10 +47,15 @@ El presupuesto por defecto es $30 (plan Starter) y se cambia con
 El gasto sale del RPC `WorkspaceBillingSummary` del plano de control, el
 mismo que usa `modal billing summary` en el cliente de Python.
 
-El **usable** es el libre con un tope de $29 por cuenta (Modal deja usar
-como mucho $29 de los $30). `credito --total` muestra el total usable y
-cuantas horas de GPU cubre, con las tarifas totales verificadas (GPU + CPU
-+ RAM): T4 ~$0.91/h, L4 ~$1.12/h, L40S ~$2.27/h.
+El **usable** de cada cuenta es lo que queda de **su limite de gasto**:
+`usable = max(0, limite - gastado)`. El limite se configura con
+`cuentas limite` y se guarda en la tabla `[limites]` del archivo de
+cuentas (ver abajo); por defecto es $29 para todas (Modal deja usar como
+mucho $29 de los $30). `credito` avisa cuando una cuenta esta cerca de su
+limite (usable <= max($2, 10% del limite)) o ya lo supero (usable $0).
+`credito --total` muestra el total usable y cuantas horas de GPU cubre,
+con las tarifas totales verificadas (GPU + CPU + RAM): T4 ~$0.91/h,
+L4 ~$1.12/h, L40S ~$2.27/h.
 
 `credito historial` muestra el gasto por dia con el RPC
 `WorkspaceBillingReport` (resolucion por dia). `credito guardar` guarda
@@ -61,6 +71,61 @@ archivo de cuentas:
 minima_cuenta = 5.0
 minima_total = 20.0
 ```
+
+## Limite de credito por cuenta
+
+Cada cuenta tiene un tope de gasto configurable, guardado en la tabla
+`[limites]` del archivo de cuentas (junto al resto de la configuracion
+portable). El limite por defecto es $29:
+
+```toml
+[limites]
+por_defecto = 29.0
+cuenta-ejemplo = 10.0
+```
+
+```text
+modal-cuentas-go cuentas limite cuenta-ejemplo 10
+modal-cuentas-go cuentas limite --todas 29
+modal-cuentas-go cuentas limite
+```
+
+`cuentas limite --todas <monto>` pone el mismo limite para todas las
+cuentas (y quita los limites propios que hubiera). Sin argumentos, lista
+los limites actuales. `cuentas listar` tambien muestra el limite de cada
+cuenta. El limite es un tope de gasto, no de saldo: lo usable es
+`limite - gastado` (nunca negativo), asi que una cuenta con limite $10 y
+$10 gastados tiene $0 usable aunque le queden $20 del presupuesto.
+
+## Precios y horas
+
+La API de Modal **no** expone precios en tiempo real: el billing da
+gasto, no tarifas. La lista de precios se toma de la pagina oficial de
+Modal (modal.com/pricing) y se guarda actualizable en el CLI; el
+credito, en cambio, siempre es en vivo de la API y nunca se cachea.
+
+```text
+modal-cuentas-go precios
+modal-cuentas-go precios --actualizar
+modal-cuentas-go horas L4
+modal-cuentas-go horas H100 --cuenta cuenta-ejemplo
+```
+
+`precios` muestra por GPU el precio solo-GPU y el total con 4 CPU +
+16 GiB (~$0.32/h: CPU $0.047/core fisico-hora, RAM $0.008/GiB-hora).
+La tabla incluida se verifico contra modal.com/pricing el 2026-11-27
+(T4 $0.59, L4 $0.80, A10 $1.10, L40S $1.95, A100 40 GB $2.10,
+A100 80 GB $2.50, H100 $3.95, H200 $4.54, B200 $6.25, B300 $7.10,
+RTX PRO 6000 $3.03 por hora, solo GPU). `precios --actualizar` trae
+las tarifas por segundo en vivo de la pagina oficial y las guarda en
+`precios.json` junto al ejecutable (cache de 24 h); si la pagina no
+responde o cambia de formato, no se actualiza nada y se sigue usando la
+tabla incluida. Con otros recursos el total cambia; regiones 1.15-1.75x
+y ejecucion no preemptible 3x.
+
+`horas <gpu>` dice cuantas horas de esa GPU alcanza el credito usable
+de cada cuenta (en vivo de la API, con el limite de cada cuenta) o de
+una sola cuenta con `--cuenta`.
 
 ## Apps
 

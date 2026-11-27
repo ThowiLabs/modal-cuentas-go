@@ -7,6 +7,7 @@ cuentas.toml
 # de despliegues); nunca al repo
 gasto-historial.json
 despliegues.json
+precios.json
 # Scripts de trabajo temporal en la maquina de desarrollo
 recon*.py
 setup*.cmd

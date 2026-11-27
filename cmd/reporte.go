@@ -24,6 +24,7 @@ type reporteJSON struct {
 		Activa      bool    `json:"activa"`
 		Gastado     float64 `json:"gastado"`
 		Libre       float64 `json:"libre"`
+		Limite      float64 `json:"limite"`
 		Usable      float64 `json:"usable"`
 		Presupuesto float64 `json:"presupuesto"`
 		Error       string  `json:"error,omitempty"`
@@ -31,6 +32,7 @@ type reporteJSON struct {
 	Totales struct {
 		Gastado float64 `json:"gastado"`
 		Libre   float64 `json:"libre"`
+		Limite  float64 `json:"limite"`
 		Usable  float64 `json:"usable"`
 	} `json:"totales"`
 	Proyecciones []struct {
@@ -54,8 +56,8 @@ type reporteJSON struct {
 }
 
 // Reporte exporta un informe de todas las cuentas a JSON o CSV: credito
-// por cuenta, totales con tope usable de $29, proyeccion de horas por
-// GPU, apps y volumenes. Por defecto lo escribe en la salida estandar;
+// por cuenta, totales con el limite de cada cuenta, proyeccion de horas
+// por GPU, apps y volumenes. Por defecto lo escribe en la salida estandar;
 // con --salida lo guarda en un archivo.
 func Reporte(args []string) {
 	fs := flag.NewFlagSet("reporte", flag.ExitOnError)
@@ -74,13 +76,17 @@ func Reporte(args []string) {
 		os.Exit(2)
 	}
 
-	lista, presupuestoArchivo, _, err := perfiles(*config)
+	lista, presupuestoArchivo, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
 	presupuesto := presupuestoArchivo
 	if *presupuestoFlag > 0 {
 		presupuesto = *presupuestoFlag
+	}
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
 	}
 
 	resumen := resumenes(lista)
@@ -102,6 +108,7 @@ func Reporte(args []string) {
 			Activa      bool    `json:"activa"`
 			Gastado     float64 `json:"gastado"`
 			Libre       float64 `json:"libre"`
+			Limite      float64 `json:"limite"`
 			Usable      float64 `json:"usable"`
 			Presupuesto float64 `json:"presupuesto"`
 			Error       string  `json:"error,omitempty"`
@@ -111,9 +118,11 @@ func Reporte(args []string) {
 		} else {
 			item.Gastado = r.Valor.Gastado
 			item.Libre = presupuesto - r.Valor.Gastado
-			item.Usable = costos.Usable(item.Libre)
+			item.Limite = limites.Para(r.Perfil.Nombre)
+			item.Usable = costos.UsableConLimite(r.Valor.Gastado, item.Limite)
 			rep.Totales.Gastado += item.Gastado
 			rep.Totales.Libre += item.Libre
+			rep.Totales.Limite += item.Limite
 			rep.Totales.Usable += item.Usable
 		}
 		rep.Cuentas = append(rep.Cuentas, item)
@@ -164,6 +173,7 @@ func Reporte(args []string) {
 			Activa      bool    `json:"activa"`
 			Gastado     float64 `json:"gastado"`
 			Libre       float64 `json:"libre"`
+			Limite      float64 `json:"limite"`
 			Usable      float64 `json:"usable"`
 			Presupuesto float64 `json:"presupuesto"`
 			Error       string  `json:"error,omitempty"`
@@ -228,12 +238,12 @@ func escribirCSV(destino *os.File, rep reporteJSON) error {
 	w := csv.NewWriter(destino)
 	defer w.Flush()
 	filas := [][]string{
-		{"tipo", "cuenta", "nombre", "id", "estado", "gastado", "libre", "usable", "tareas", "url"},
+		{"tipo", "cuenta", "nombre", "id", "estado", "gastado", "libre", "limite", "usable", "tareas", "url"},
 	}
 	for _, c := range rep.Cuentas {
-		filas = append(filas, []string{"cuenta", c.Cuenta, "", "", "", fmt.Sprintf("%.2f", c.Gastado), fmt.Sprintf("%.2f", c.Libre), fmt.Sprintf("%.2f", c.Usable), "", c.Error})
+		filas = append(filas, []string{"cuenta", c.Cuenta, "", "", "", fmt.Sprintf("%.2f", c.Gastado), fmt.Sprintf("%.2f", c.Libre), fmt.Sprintf("%.2f", c.Limite), fmt.Sprintf("%.2f", c.Usable), "", c.Error})
 	}
-	filas = append(filas, []string{"total", "", "", "", "", fmt.Sprintf("%.2f", rep.Totales.Gastado), fmt.Sprintf("%.2f", rep.Totales.Libre), fmt.Sprintf("%.2f", rep.Totales.Usable), "", ""})
+	filas = append(filas, []string{"total", "", "", "", "", fmt.Sprintf("%.2f", rep.Totales.Gastado), fmt.Sprintf("%.2f", rep.Totales.Libre), fmt.Sprintf("%.2f", rep.Totales.Limite), fmt.Sprintf("%.2f", rep.Totales.Usable), "", ""})
 	for _, p := range rep.Proyecciones {
 		filas = append(filas, []string{"proyeccion_horas", p.GPU, "", "", "", "", "", fmt.Sprintf("%.1f", p.Horas), "", ""})
 	}
