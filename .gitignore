@@ -3,6 +3,10 @@ modal-cuentas-go.exe
 modal-cuentas-go
 # Cuentas locales (pueden contener tokens; nunca al repo)
 cuentas.toml
+# Estado local portable junto al ejecutable (historial de gasto y registro
+# de despliegues); nunca al repo
+gasto-historial.json
+despliegues.json
 # Scripts de trabajo temporal en la maquina de desarrollo
 recon*.py
 setup*.cmd

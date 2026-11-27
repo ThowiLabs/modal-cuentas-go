@@ -41,7 +41,6 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
 )
@@ -71,9 +70,9 @@ func encabezadosModal(tokenID, tokenSecret, host string) []string {
 		// Version de cliente: se comporta como esta version del SDK de Python.
 		"x-modal-client-version", "1.0.0",
 		"x-modal-libmodal-version", "modal-go/" + versionSDK(),
-		"x-modal-host",           host,
-		"x-modal-token-id",       tokenID,
-		"x-modal-token-secret",   tokenSecret,
+		"x-modal-host", host,
+		"x-modal-token-id", tokenID,
+		"x-modal-token-secret", tokenSecret,
 	}
 }
 
@@ -197,51 +196,12 @@ type Resumen struct {
 // `modal billing summary` en el cliente de Python
 // (modal/_workspace.py, _WorkspaceBillingManager.summary). El resumen cubre
 // un mes completo alineado al dia 1 en UTC.
+// ResumenCredito llama a ResumenCreditoDesde con el dia 1 del mes en
+// curso (ver avanzado.go).
 func (c *Cliente) ResumenCredito(ctx context.Context) (*Resumen, error) {
 	ahora := time.Now().UTC()
 	inicio := time.Date(ahora.Year(), ahora.Month(), 1, 0, 0, 0, 0, time.UTC)
-	resp, err := c.Stub.WorkspaceBillingSummary(ctx, pb.WorkspaceBillingSummaryRequest_builder{
-		StartTimestamp: timestamppb.New(inicio),
-	}.Build())
-	if err != nil {
-		return nil, fmt.Errorf("WorkspaceBillingSummary: %w", err)
-	}
-	gastado, err := strconv.ParseFloat(resp.GetMeteredCost(), 64)
-	if err != nil {
-		return nil, fmt.Errorf("el servidor devolvio un gasto no numerico %q: %w", resp.GetMeteredCost(), err)
-	}
-	cobro, err := strconv.ParseFloat(resp.GetBilledCost(), 64)
-	if err != nil {
-		return nil, fmt.Errorf("el servidor devolvio un cobro no numerico %q: %w", resp.GetBilledCost(), err)
-	}
-	res := &Resumen{
-		Inicio:    resp.GetStartTimestamp().AsTime(),
-		Fin:       resp.GetEndTimestamp().AsTime(),
-		Gastado:   gastado,
-		CobroReal: cobro,
-		Desglose:  map[string]float64{},
-		Ajustes:   map[string]float64{},
-	}
-	for k, v := range resp.GetMeteredCostBreakdown() {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			res.Desglose[k] = f
-		}
-	}
-	// Los creditos del plan llegan como ajuste negativo. Ojo: las claves
-	// del proto vienen en formato titulo ("Credits", "Free Storage"), no
-	// en minusculas como las muestra `modal billing summary --json` (el CLI
-	// de Python las convierte con _col_name_to_json_key).
-	for k, v := range resp.GetAdjustments() {
-		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			res.Ajustes[k] = f
-		}
-		if strings.EqualFold(k, "credits") {
-			if f, err := strconv.ParseFloat(v, 64); err == nil && f < 0 {
-				res.CreditosAplicados = -f
-			}
-		}
-	}
-	return res, nil
+	return c.ResumenCreditoDesde(ctx, inicio)
 }
 
 // App es una aplicacion de Modal tal como la devuelve el RPC AppList.

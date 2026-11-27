@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"time"
 
+	"github.com/ThowiLabs/modal-cuentas-go/internal/costos"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/internal/estado"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
 )
 
@@ -17,6 +20,7 @@ type creditoJSON struct {
 	Cuenta            string             `json:"cuenta"`
 	Gastado           float64            `json:"gastado"`
 	Libre             float64            `json:"libre"`
+	Usable            float64            `json:"usable"`
 	Presupuesto       float64            `json:"presupuesto"`
 	CobroReal         float64            `json:"cobro_real"`
 	CreditosAplicados float64            `json:"creditos_aplicados"`
@@ -25,20 +29,41 @@ type creditoJSON struct {
 	Error             string             `json:"error,omitempty"`
 }
 
-// Credito ejecuta el subcomando credito: gasto y credito restante por cuenta.
+// Credito ejecuta el subcomando credito: gasto y credito restante por
+// cuenta, con totales, proyecciones por GPU y alarmas. Subcomandos:
+//
+//	credito historial [--dias N] [--local] [--json]
+//	credito guardar
 //
 // Modal no expone un "credito restante" en su API. Como hace modal-cuentas
 // (Python), el restante es presupuesto mensual - gasto del ciclo en curso.
 // El presupuesto por defecto es $30 (plan Starter) y se puede cambiar con
-// --presupuesto o con la tabla [presupuesto] del archivo de cuentas.
+// --presupuesto o con la tabla [presupuesto] del archivo de cuentas. El
+// usable es el libre con tope de $29 por cuenta.
 func Credito(args []string) {
+	if len(args) > 0 {
+		switch args[0] {
+		case "historial":
+			creditoHistorial(args[1:])
+			return
+		case "guardar":
+			creditoGuardar(args[1:])
+			return
+		}
+	}
 	fs := flag.NewFlagSet("credito", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "consultar solo esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares (por defecto: 30 o el de [presupuesto] del archivo de cuentas)")
 	enJSON := fs.Bool("json", false, "salida en JSON")
+	total := fs.Bool("total", false, "mostrar tambien el total con el usable (tope $29 por cuenta) y la proyeccion de horas por GPU")
+	alarmaCuenta := fs.Float64("alarma-cuenta", 0, "avisar si alguna cuenta baja de este libre en dolares (0: usar [alarmas] del archivo de cuentas)")
+	alarmaTotal := fs.Float64("alarma-total", 0, "avisar si el libre total baja de este importe en dolares (0: usar [alarmas] del archivo de cuentas)")
+	guardar := fs.Bool("guardar", false, "guardar una instantanea del gasto en gasto-historial.json junto al ejecutable")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go credito historial [--dias N] [--local] [--json]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go credito guardar")
 		fmt.Fprintln(os.Stderr, "Muestra el gasto de este mes y el credito restante por cuenta, y el total.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -56,14 +81,7 @@ func Credito(args []string) {
 		salirError(err)
 	}
 
-	resultados := enParalelo(lista, func(ctx context.Context, p cuentas.Perfil) (*modalapi.Resumen, error) {
-		cliente, err := cliente(ctx, p)
-		if err != nil {
-			return nil, err
-		}
-		defer cliente.Cerrar()
-		return cliente.ResumenCredito(ctx)
-	})
+	resultados := resumenes(lista)
 
 	if *enJSON {
 		salida := make([]creditoJSON, 0, len(resultados))
@@ -74,6 +92,7 @@ func Credito(args []string) {
 			} else {
 				item.Gastado = r.Valor.Gastado
 				item.Libre = presupuesto - r.Valor.Gastado
+				item.Usable = costos.Usable(item.Libre)
 				item.CobroReal = r.Valor.CobroReal
 				item.CreditosAplicados = r.Valor.CreditosAplicados
 				item.Desglose = r.Valor.Desglose
@@ -86,22 +105,27 @@ func Credito(args []string) {
 		if err := enc.Encode(salida); err != nil {
 			salirError(err)
 		}
+		if *guardar {
+			guardarInstantaneas(resultados, presupuesto)
+		}
 		return
 	}
 
 	fmt.Printf("Credito (presupuesto %s por cuenta, archivo %s):\n", dinero(presupuesto), ruta)
-	fmt.Printf("%-28s %10s %10s %10s %12s\n", "CUENTA", "GASTADO", "LIBRE", "COBRO REAL", "CREDITO PLAN")
-	var totalGastado, totalLibre float64
+	fmt.Printf("%-28s %10s %10s %10s %10s %12s\n", "CUENTA", "GASTADO", "LIBRE", "USABLE", "COBRO REAL", "CREDITO PLAN")
+	var totalGastado, totalLibre, totalUsable float64
 	for _, r := range resultados {
 		if r.Error != nil {
 			fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
 			continue
 		}
 		libre := presupuesto - r.Valor.Gastado
+		usable := costos.Usable(libre)
 		totalGastado += r.Valor.Gastado
 		totalLibre += libre
-		fmt.Printf("%-28s %10s %10s %10s %12s\n",
-			r.Perfil.Nombre, dinero(r.Valor.Gastado), dinero(libre),
+		totalUsable += usable
+		fmt.Printf("%-28s %10s %10s %10s %10s %12s\n",
+			r.Perfil.Nombre, dinero(r.Valor.Gastado), dinero(libre), dinero(usable),
 			dinero(r.Valor.CobroReal), dinero(r.Valor.CreditosAplicados))
 		if len(r.Valor.Desglose) > 0 {
 			claves := make([]string, 0, len(r.Valor.Desglose))
@@ -114,5 +138,267 @@ func Credito(args []string) {
 			}
 		}
 	}
-	fmt.Printf("%-28s %10s %10s\n", "TOTAL", dinero(totalGastado), dinero(totalLibre))
+	fmt.Printf("%-28s %10s %10s %10s\n", "TOTAL", dinero(totalGastado), dinero(totalLibre), dinero(totalUsable))
+	if *total {
+		imprimirProyecciones(totalUsable)
+	}
+
+	// Alarmas: los flags mandan; si son 0, se usa [alarmas] del archivo.
+	limCuenta, limTotal := *alarmaCuenta, *alarmaTotal
+	if limCuenta == 0 || limTotal == 0 {
+		if alarmas, err := cuentas.LeerAlarmas(ruta); err == nil {
+			if limCuenta == 0 {
+				limCuenta = alarmas.MinimaCuenta
+			}
+			if limTotal == 0 {
+				limTotal = alarmas.MinimaTotal
+			}
+		}
+	}
+	revisarAlarmas(resultados, presupuesto, limCuenta, limTotal)
+
+	if *guardar {
+		guardarInstantaneas(resultados, presupuesto)
+	}
+}
+
+// resumenes consulta el resumen de credito de cada perfil, en paralelo.
+func resumenes(lista []cuentas.Perfil) []resultado[*modalapi.Resumen] {
+	return enParalelo(lista, func(ctx context.Context, p cuentas.Perfil) (*modalapi.Resumen, error) {
+		cliente, err := cliente(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		defer cliente.Cerrar()
+		return cliente.ResumenCredito(ctx)
+	})
+}
+
+// totales suma gastado, libre y usable (tope $29 por cuenta) de unos
+// resultados de credito.
+func totales(resultados []resultado[*modalapi.Resumen], presupuesto float64) (gastado, libre, usable float64) {
+	for _, r := range resultados {
+		if r.Error != nil {
+			continue
+		}
+		l := presupuesto - r.Valor.Gastado
+		gastado += r.Valor.Gastado
+		libre += l
+		usable += costos.Usable(l)
+	}
+	return gastado, libre, usable
+}
+
+// imprimirProyecciones muestra cuantas horas de cada GPU cubre un
+// importe, con las tarifas totales verificadas.
+func imprimirProyecciones(importe float64) {
+	fmt.Printf("Con %s usable:\n", dinero(importe))
+	for _, p := range costos.Proyecciones(importe) {
+		fmt.Printf("  %-5s %8.1f h (%s/h)\n", p.GPU, p.Horas, dinero(costos.Tarifas[p.GPU]))
+	}
+}
+
+// revisarAlarmas avisa (sin salir con error) cuando una cuenta o el total
+// bajan del limite. Un limite 0 significa "sin alarma".
+func revisarAlarmas(resultados []resultado[*modalapi.Resumen], presupuesto, limCuenta, limTotal float64) {
+	_, totalLibre, _ := totales(resultados, presupuesto)
+	if limCuenta > 0 {
+		for _, r := range resultados {
+			if r.Error != nil {
+				continue
+			}
+			if libre := presupuesto - r.Valor.Gastado; libre < limCuenta {
+				fmt.Printf("ALARMA: la cuenta %s tiene %s libre, por debajo del limite %s.\n", r.Perfil.Nombre, dinero(libre), dinero(limCuenta))
+			}
+		}
+	}
+	if limTotal > 0 && totalLibre < limTotal {
+		fmt.Printf("ALARMA: el libre total es %s, por debajo del limite %s.\n", dinero(totalLibre), dinero(limTotal))
+	}
+}
+
+// guardarInstantaneas guarda una instantanea por cuenta en el historial
+// local junto al ejecutable e imprime donde quedo.
+func guardarInstantaneas(resultados []resultado[*modalapi.Resumen], presupuesto float64) {
+	ahora := time.Now()
+	var nuevas []estado.Instantanea
+	for _, r := range resultados {
+		if r.Error != nil {
+			continue
+		}
+		nuevas = append(nuevas, estado.Instantanea{
+			Fecha:       ahora,
+			Cuenta:      r.Perfil.Nombre,
+			Gastado:     r.Valor.Gastado,
+			Libre:       presupuesto - r.Valor.Gastado,
+			Presupuesto: presupuesto,
+		})
+	}
+	if len(nuevas) == 0 {
+		fmt.Fprintln(os.Stderr, "no se guardo ninguna instantanea: todas las cuentas dieron error")
+		return
+	}
+	ruta, err := estado.GuardarGasto(nuevas)
+	if err != nil {
+		salirError(err)
+	}
+	fmt.Printf("Instantanea guardada (%d cuentas) en %s\n", len(nuevas), ruta)
+}
+
+// creditoGuardar consulta el gasto y lo guarda en el historial local.
+func creditoGuardar(args []string) {
+	fs := flag.NewFlagSet("credito guardar", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "guardar solo esta cuenta")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito guardar [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD]")
+		fmt.Fprintln(os.Stderr, "Guarda una instantanea del gasto en gasto-historial.json junto al ejecutable.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	lista, presupuestoArchivo, _, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	presupuesto := presupuestoArchivo
+	if *presupuestoFlag > 0 {
+		presupuesto = *presupuestoFlag
+	}
+	lista, err = filtrarPerfiles(lista, *cuenta)
+	if err != nil {
+		salirError(err)
+	}
+	guardarInstantaneas(resumenes(lista), presupuesto)
+}
+
+// creditoHistorial muestra el gasto por dia. Por defecto usa el informe
+// de la API (WorkspaceBillingReport, resolucion por dia) desde el dia 1
+// del mes o desde hace --dias dias. Con --local lee el historial
+// guardado junto al ejecutable.
+func creditoHistorial(args []string) {
+	fs := flag.NewFlagSet("credito historial", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "historial solo de esta cuenta")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	dias := fs.Int("dias", 0, "dias hacia atras (0: desde el dia 1 del mes en curso)")
+	local := fs.Bool("local", false, "leer el historial guardado junto al ejecutable en vez de la API")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito historial [--cuenta NOMBRE] [--config RUTA] [--dias N] [--local] [--json]")
+		fmt.Fprintln(os.Stderr, "Gasto por dia. La API solo cubre el ciclo en curso; el historial local cubre lo guardado con `credito guardar`.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+
+	if *local {
+		historialLocal(*enJSON)
+		return
+	}
+
+	lista, _, _, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	lista, err = filtrarPerfiles(lista, *cuenta)
+	if err != nil {
+		salirError(err)
+	}
+	ahora := time.Now().UTC()
+	var inicio time.Time
+	if *dias > 0 {
+		inicio = time.Date(ahora.Year(), ahora.Month(), ahora.Day(), 0, 0, 0, 0, time.UTC).AddDate(0, 0, -*dias)
+	} else {
+		inicio = time.Date(ahora.Year(), ahora.Month(), 1, 0, 0, 0, 0, time.UTC)
+	}
+
+	type gastoCuenta struct {
+		dias  []modalapi.GastoDia
+		total float64
+	}
+	resultados := enParalelo(lista, func(ctx context.Context, p cuentas.Perfil) (gastoCuenta, error) {
+		cliente, err := cliente(ctx, p)
+		if err != nil {
+			return gastoCuenta{}, err
+		}
+		defer cliente.Cerrar()
+		dias, err := cliente.InformeGasto(ctx, inicio, ahora)
+		if err != nil {
+			return gastoCuenta{}, err
+		}
+		res := gastoCuenta{dias: dias}
+		for _, d := range dias {
+			res.total += d.Costo
+		}
+		return res, nil
+	})
+
+	porDia := map[string]float64{}
+	var fechas []string
+	for _, r := range resultados {
+		if r.Error != nil {
+			fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			continue
+		}
+		for _, d := range r.Valor.dias {
+			fecha := d.Fecha.Format("2006-01-02")
+			if _, ok := porDia[fecha]; !ok {
+				fechas = append(fechas, fecha)
+			}
+			porDia[fecha] += d.Costo
+		}
+	}
+	sort.Strings(fechas)
+
+	if *enJSON {
+		type diaJSON struct {
+			Fecha string  `json:"fecha"`
+			Costo float64 `json:"costo"`
+		}
+		salida := make([]diaJSON, 0, len(fechas))
+		for _, f := range fechas {
+			salida = append(salida, diaJSON{Fecha: f, Costo: porDia[f]})
+		}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(salida); err != nil {
+			salirError(err)
+		}
+		return
+	}
+	fmt.Printf("Gasto por dia (%s a %s):\n", inicio.Format("2006-01-02"), ahora.Format("2006-01-02"))
+	fmt.Printf("%-12s %10s\n", "FECHA", "COSTO")
+	var total float64
+	for _, f := range fechas {
+		fmt.Printf("%-12s %10s\n", f, dinero(porDia[f]))
+		total += porDia[f]
+	}
+	fmt.Printf("%-12s %10s\n", "TOTAL", dinero(total))
+	for _, r := range resultados {
+		if r.Error == nil {
+			fmt.Printf("  %-26s total %s\n", r.Perfil.Nombre, dinero(r.Valor.total))
+		}
+	}
+}
+
+// historialLocal muestra el historial guardado junto al ejecutable.
+func historialLocal(enJSON bool) {
+	historial, err := estado.LeerGasto()
+	if err != nil {
+		salirError(err)
+	}
+	if len(historial) == 0 {
+		fmt.Println("No hay historial local todavia. Usa `credito guardar` para guardar una instantanea.")
+		return
+	}
+	if enJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(historial); err != nil {
+			salirError(err)
+		}
+		return
+	}
+	sort.Slice(historial, func(i, j int) bool { return historial[i].Fecha.Before(historial[j].Fecha) })
+	fmt.Printf("%-20s %-28s %10s %10s\n", "FECHA", "CUENTA", "GASTADO", "LIBRE")
+	for _, h := range historial {
+		fmt.Printf("%-20s %-28s %10s %10s\n", h.Fecha.Format("2006-01-02 15:04"), h.Cuenta, dinero(h.Gastado), dinero(h.Libre))
+	}
 }

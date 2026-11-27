@@ -2,43 +2,88 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
 )
 
-// Apps ejecuta el subcomando apps: listar, detener e iniciar.
+// Apps ejecuta el subcomando apps: listar, buscar, detener, iniciar,
+// metricas, registros y url.
 func Apps(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps <listar|detener|iniciar>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps <listar|buscar|detener|iniciar|metricas|registros|url>")
 		os.Exit(2)
 	}
 	switch args[0] {
 	case "listar":
 		appsListar(args[1:])
+	case "buscar":
+		appsBuscar(args[1:])
 	case "detener":
 		appsDetener(args[1:])
 	case "iniciar":
 		appsIniciar(args[1:])
+	case "metricas":
+		appsMetricas(args[1:])
+	case "registros":
+		appsRegistros(args[1:])
+	case "url":
+		appsURL(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "subcomando desconocido: apps %s\n", args[0])
 		os.Exit(2)
 	}
 }
 
-// appsListar muestra todas las apps de todas las cuentas (o de una cuenta),
-// con su estado y su URL web cuando la tiene.
+// appsDeCuenta agrupa las apps de una cuenta y sus URLs web.
+type appsDeCuenta struct {
+	apps []modalapi.App
+	urls map[string][]string
+}
+
+// listarAppsTodas consulta las apps de cada perfil, en paralelo, y
+// resuelve las URLs web si se pide.
+func listarAppsTodas(lista []cuentas.Perfil, conURL bool) []resultado[appsDeCuenta] {
+	return enParalelo(lista, func(ctx context.Context, p cuentas.Perfil) (appsDeCuenta, error) {
+		cliente, err := cliente(ctx, p)
+		if err != nil {
+			return appsDeCuenta{}, err
+		}
+		defer cliente.Cerrar()
+		apps, err := cliente.ListarApps(ctx)
+		if err != nil {
+			return appsDeCuenta{}, err
+		}
+		res := appsDeCuenta{apps: apps, urls: map[string][]string{}}
+		if conURL {
+			for _, app := range apps {
+				if app.Estado == "deployed" || app.Estado == "detached" {
+					res.urls[app.ID] = cliente.URLsWeb(ctx, app)
+				}
+			}
+		}
+		return res, nil
+	})
+}
+
+// appsListar muestra todas las apps de todas las cuentas (o de una
+// cuenta), con su estado y su URL web cuando la tiene.
 func appsListar(args []string) {
 	fs := flag.NewFlagSet("apps listar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "listar solo esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conURL := fs.Bool("con-url", false, "resolver tambien la URL web de cada app (mas llamadas a la API)")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 
@@ -50,31 +95,38 @@ func appsListar(args []string) {
 	if err != nil {
 		salirError(err)
 	}
+	resultados := listarAppsTodas(lista, *conURL)
 
-	type appsDeCuenta struct {
-		apps []modalapi.App
-		urls map[string][]string
-	}
-	resultados := enParalelo(lista, func(ctx context.Context, p cuentas.Perfil) (appsDeCuenta, error) {
-		cliente, err := cliente(ctx, p)
-		if err != nil {
-			return appsDeCuenta{}, err
+	if *enJSON {
+		type appJSON struct {
+			Cuenta    string   `json:"cuenta"`
+			App       string   `json:"app"`
+			ID        string   `json:"id"`
+			Estado    string   `json:"estado"`
+			Tareas    int32    `json:"tareas"`
+			URLs      []string `json:"urls,omitempty"`
+			Funciones []string `json:"funciones,omitempty"`
 		}
-		defer cliente.Cerrar()
-		apps, err := cliente.ListarApps(ctx)
-		if err != nil {
-			return appsDeCuenta{}, err
-		}
-		res := appsDeCuenta{apps: apps, urls: map[string][]string{}}
-		if *conURL {
-			for _, app := range apps {
-				if app.Estado == "deployed" || app.Estado == "detached" {
-					res.urls[app.ID] = cliente.URLsWeb(ctx, app)
-				}
+		salida := []appJSON{}
+		for _, r := range resultados {
+			if r.Error != nil {
+				continue
+			}
+			for _, app := range r.Valor.apps {
+				salida = append(salida, appJSON{
+					Cuenta: r.Perfil.Nombre, App: app.Nombre, ID: app.ID,
+					Estado: app.Estado, Tareas: app.Tareas,
+					URLs: r.Valor.urls[app.ID], Funciones: app.Funciones,
+				})
 			}
 		}
-		return res, nil
-	})
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(salida); err != nil {
+			salirError(err)
+		}
+		return
+	}
 
 	fmt.Printf("%-28s %-32s %-24s %-11s %6s  %s\n", "CUENTA", "APP", "ID", "ESTADO", "TAREAS", "URL")
 	for _, r := range resultados {
@@ -90,23 +142,105 @@ func appsListar(args []string) {
 	}
 }
 
-// appsDetener detiene una app por id (o nombre). Sin --si solo muestra lo
-// que haria; con --si la detiene de verdad.
+// appsBuscar busca apps por nombre (o parte del nombre o del id) en todas
+// las cuentas, sin saber en que cuenta esta cada una.
+func appsBuscar(args []string) {
+	fs := flag.NewFlagSet("apps buscar", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	conURL := fs.Bool("con-url", false, "resolver tambien la URL web de cada coincidencia")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--config RUTA] [--con-url]")
+		fmt.Fprintln(os.Stderr, "Busca por nombre o id (coincidencia parcial, sin distinguir mayusculas) en todas las cuentas.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	if fs.NArg() != 1 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	texto := strings.ToLower(fs.Arg(0))
+
+	lista, _, _, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	lista, err = filtrarPerfiles(lista, *cuenta)
+	if err != nil {
+		salirError(err)
+	}
+	resultados := listarAppsTodas(lista, *conURL)
+	encontradas := 0
+	for _, r := range resultados {
+		if r.Error != nil {
+			fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			continue
+		}
+		for _, app := range r.Valor.apps {
+			if !strings.Contains(strings.ToLower(app.Nombre), texto) && !strings.Contains(strings.ToLower(app.ID), texto) {
+				continue
+			}
+			encontradas++
+			url := strings.Join(r.Valor.urls[app.ID], " ")
+			fmt.Printf("%-28s %-32s %-24s %-11s %6d  %s\n",
+				r.Perfil.Nombre, app.Nombre, app.ID, app.Estado, app.Tareas, url)
+		}
+	}
+	if encontradas == 0 {
+		fmt.Printf("No hay ninguna app que contenga %q.\n", fs.Arg(0))
+	}
+}
+
+// objetivoApp es una app localizada para detener o iniciar.
+type objetivoApp struct {
+	perfil cuentas.Perfil
+	app    modalapi.App
+}
+
+// localizarApps busca cada objetivo (id o nombre) en los perfiles dados.
+// Devuelve los encontrados y los no encontrados.
+func localizarApps(lista []cuentas.Perfil, objetivos []string) (encontrados []objetivoApp, noEncontrados []string) {
+	ctx := context.Background()
+	for _, objetivo := range objetivos {
+		encontrado := false
+		for _, p := range lista {
+			cliente, err := cliente(ctx, p)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s: %v\n", p.Nombre, err)
+				continue
+			}
+			app, err := cliente.BuscarApp(ctx, objetivo)
+			cliente.Cerrar()
+			if err != nil {
+				continue
+			}
+			encontrados = append(encontrados, objetivoApp{perfil: p, app: app})
+			encontrado = true
+			break
+		}
+		if !encontrado {
+			noEncontrados = append(noEncontrados, objetivo)
+		}
+	}
+	return encontrados, noEncontrados
+}
+
+// appsDetener detiene una o varias apps por id (o nombre). Sin --si solo
+// muestra lo que haria; con --si las detiene de verdad, tras listarlas
+// todas juntas para confirmar una sola vez.
 func appsDetener(args []string) {
 	fs := flag.NewFlagSet("apps detener", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	si := fs.Bool("si", false, "confirmar la detencion")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps detener <id|nombre> [--cuenta NOMBRE] [--si]")
-		fmt.Fprintln(os.Stderr, "Sin --si solo muestra la app que se detendria, sin tocar nada.")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]")
+		fmt.Fprintln(os.Stderr, "Sin --si solo muestra las apps que se detendrian, sin tocar nada.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
-	if fs.NArg() != 1 {
+	if fs.NArg() < 1 {
 		fs.Usage()
 		os.Exit(2)
 	}
-	objetivo := fs.Arg(0)
 
 	lista, _, _, err := perfiles(*config)
 	if err != nil {
@@ -117,46 +251,103 @@ func appsDetener(args []string) {
 		salirError(err)
 	}
 
-	ctx := context.Background()
-	for _, p := range lista {
-		cliente, err := cliente(ctx, p)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", p.Nombre, err)
-			continue
-		}
-		app, err := cliente.BuscarApp(ctx, objetivo)
-		if err != nil {
-			cliente.Cerrar()
-			continue
-		}
+	encontrados, noEncontrados := localizarApps(lista, fs.Args())
+	for _, o := range encontrados {
 		fmt.Printf("Cuenta %s: app %q (%s), estado %s, %d tareas en ejecucion.\n",
-			p.Nombre, app.Nombre, app.ID, app.Estado, app.Tareas)
-		if !*si {
-			fmt.Println("No se detuvo nada. Anade --si para detenerla de verdad.")
-			cliente.Cerrar()
-			return
+			o.perfil.Nombre, o.app.Nombre, o.app.ID, o.app.Estado, o.app.Tareas)
+	}
+	for _, n := range noEncontrados {
+		fmt.Fprintf(os.Stderr, "no hay ninguna app con id o nombre %q\n", n)
+	}
+	if len(encontrados) == 0 {
+		salirError(fmt.Errorf("no se encontro ninguna de las apps indicadas"))
+	}
+	if !*si {
+		fmt.Println("No se detuvo nada. Anade --si para detenerlas de verdad.")
+		return
+	}
+	ctx := context.Background()
+	for _, o := range encontrados {
+		cliente, err := cliente(ctx, o.perfil)
+		if err != nil {
+			salirError(err)
 		}
-		if _, err := cliente.DetenerApp(ctx, objetivo); err != nil {
+		if _, err := cliente.DetenerApp(ctx, o.app.ID); err != nil {
 			cliente.Cerrar()
 			salirError(err)
 		}
-		fmt.Printf("App %q detenida.\n", app.Nombre)
 		cliente.Cerrar()
-		return
+		fmt.Printf("App %q detenida (cuenta %s).\n", o.app.Nombre, o.perfil.Nombre)
 	}
-	salirError(fmt.Errorf("no hay ninguna app con id o nombre %q", objetivo))
 }
 
-// appsIniciar vuelve a desplegar la version detenida de una app (rollover).
-// Sin --si solo muestra lo que haria; con --si lo ejecuta de verdad.
+// appsIniciar vuelve a desplegar la version detenida de una o varias apps
+// (rollover). Sin --si solo muestra lo que haria; con --si lo ejecuta.
 func appsIniciar(args []string) {
 	fs := flag.NewFlagSet("apps iniciar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	si := fs.Bool("si", false, "confirmar el inicio")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps iniciar <id|nombre> [--cuenta NOMBRE] [--si]")
-		fmt.Fprintln(os.Stderr, "Sin --si solo muestra la app que se iniciaria, sin tocar nada.")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si]")
+		fmt.Fprintln(os.Stderr, "Sin --si solo muestra las apps que se iniciarian, sin tocar nada.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	if fs.NArg() < 1 {
+		fs.Usage()
+		os.Exit(2)
+	}
+
+	lista, _, _, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	lista, err = filtrarPerfiles(lista, *cuenta)
+	if err != nil {
+		salirError(err)
+	}
+
+	encontrados, noEncontrados := localizarApps(lista, fs.Args())
+	for _, o := range encontrados {
+		fmt.Printf("Cuenta %s: app %q (%s), estado %s.\n",
+			o.perfil.Nombre, o.app.Nombre, o.app.ID, o.app.Estado)
+	}
+	for _, n := range noEncontrados {
+		fmt.Fprintf(os.Stderr, "no hay ninguna app con id o nombre %q\n", n)
+	}
+	if len(encontrados) == 0 {
+		salirError(fmt.Errorf("no se encontro ninguna de las apps indicadas"))
+	}
+	if !*si {
+		fmt.Println("No se inicio nada. Anade --si para iniciarlas de verdad.")
+		return
+	}
+	ctx := context.Background()
+	for _, o := range encontrados {
+		cliente, err := cliente(ctx, o.perfil)
+		if err != nil {
+			salirError(err)
+		}
+		_, url, err := cliente.IniciarApp(ctx, o.app.ID)
+		cliente.Cerrar()
+		if err != nil {
+			salirError(err)
+		}
+		fmt.Printf("App %q iniciada (cuenta %s). URL: %s\n", o.app.Nombre, o.perfil.Nombre, url)
+	}
+}
+
+// appsMetricas muestra las metricas de una app en una ventana de tiempo
+// (por defecto, la ultima hora) con el SDK oficial (App.Stats).
+func appsMetricas(args []string) {
+	fs := flag.NewFlagSet("apps metricas", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	horas := fs.Float64("horas", 1, "ventana de tiempo en horas hacia atras")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]")
+		fmt.Fprintln(os.Stderr, "Metricas de la app en la ventana indicada (llamadas, contenedores, peticiones).")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 	if fs.NArg() != 1 {
@@ -173,33 +364,171 @@ func appsIniciar(args []string) {
 	if err != nil {
 		salirError(err)
 	}
-
+	encontrados, _ := localizarApps(lista, []string{objetivo})
+	if len(encontrados) == 0 {
+		salirError(fmt.Errorf("no hay ninguna app con id o nombre %q", objetivo))
+	}
+	o := encontrados[0]
+	desde := time.Now().Add(-time.Duration(*horas * float64(time.Hour)))
 	ctx := context.Background()
-	for _, p := range lista {
-		cliente, err := cliente(ctx, p)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s: %v\n", p.Nombre, err)
-			continue
-		}
-		app, err := cliente.BuscarApp(ctx, objetivo)
-		if err != nil {
-			cliente.Cerrar()
-			continue
-		}
-		fmt.Printf("Cuenta %s: app %q (%s), estado %s.\n", p.Nombre, app.Nombre, app.ID, app.Estado)
-		if !*si {
-			fmt.Println("No se inicio nada. Anade --si para iniciarla de verdad.")
-			cliente.Cerrar()
-			return
-		}
-		_, url, err := cliente.IniciarApp(ctx, objetivo)
-		if err != nil {
-			cliente.Cerrar()
+	cliente, err := cliente(ctx, o.perfil)
+	if err != nil {
+		salirError(err)
+	}
+	defer cliente.Cerrar()
+	app, stats, err := cliente.EstadisticasApp(ctx, o.app.ID, desde)
+	if err != nil {
+		salirError(err)
+	}
+
+	if *enJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(stats); err != nil {
 			salirError(err)
 		}
-		fmt.Printf("App %q iniciada. URL: %s\n", app.Nombre, url)
-		cliente.Cerrar()
 		return
+	}
+	fmt.Printf("Metricas de %q (cuenta %s), %s a %s:\n", app.Nombre, o.perfil.Nombre,
+		stats.Since.Format("2006-01-02 15:04"), stats.Until.Format("2006-01-02 15:04"))
+	fmt.Printf("  Funciones: %d llamadas (%d correctas, %d fallidas), %d contenedores (%d con error)\n",
+		stats.Functions.Total.Calls.Total, stats.Functions.Total.Calls.Succeeded,
+		stats.Functions.Total.Calls.Failed, stats.Functions.Total.Containers.Total,
+		stats.Functions.Total.Containers.Errors)
+	nombres := make([]string, 0, len(stats.Functions.ByName))
+	for n := range stats.Functions.ByName {
+		nombres = append(nombres, n)
+	}
+	sort.Strings(nombres)
+	for _, n := range nombres {
+		f := stats.Functions.ByName[n]
+		fmt.Printf("    %-28s %d llamadas (%d correctas, %d fallidas), %d contenedores\n",
+			n, f.Counts.Calls.Total, f.Counts.Calls.Succeeded, f.Counts.Calls.Failed, f.Counts.Containers.Total)
+	}
+	fmt.Printf("  Servidores: %d peticiones, %d contenedores\n",
+		stats.Servers.Total.Requests.Total, stats.Servers.Total.Containers.Total)
+	fmt.Printf("  Sandboxes: %d contenedores\n", stats.Sandboxes.Total)
+	if stats.DeploymentCount != nil {
+		fmt.Printf("  Despliegues en la ventana: %d\n", *stats.DeploymentCount)
+	}
+	fmt.Printf("  Estado actual: %s\n", app.Estado)
+}
+
+// appsRegistros muestra los registros de una funcion de la app.
+func appsRegistros(args []string) {
+	fs := flag.NewFlagSet("apps registros", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	funcion := fs.String("funcion", "", "funcion de la que leer los registros (por defecto: la primera de la app)")
+	limite := fs.Int("limite", 50, "maximo de lineas a mostrar")
+	horas := fs.Float64("horas", 1, "horas hacia atras desde las que leer registros")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N]")
+		fmt.Fprintln(os.Stderr, "Registros de la funcion. Los registros de contenedores ya terminados pueden no estar disponibles.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	if fs.NArg() != 1 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	objetivo := fs.Arg(0)
+
+	lista, _, _, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	lista, err = filtrarPerfiles(lista, *cuenta)
+	if err != nil {
+		salirError(err)
+	}
+	encontrados, _ := localizarApps(lista, []string{objetivo})
+	if len(encontrados) == 0 {
+		salirError(fmt.Errorf("no hay ninguna app con id o nombre %q", objetivo))
+	}
+	o := encontrados[0]
+	desde := time.Now().Add(-time.Duration(*horas * float64(time.Hour)))
+	ctx := context.Background()
+	cliente, err := cliente(ctx, o.perfil)
+	if err != nil {
+		salirError(err)
+	}
+	defer cliente.Cerrar()
+	app, nombreFuncion, registros, err := cliente.RegistrosApp(ctx, o.app.ID, *funcion, desde, *limite)
+	if err != nil {
+		salirError(err)
+	}
+	fmt.Printf("Registros de %q, funcion %q (cuenta %s), ultimas %d lineas:\n", app.Nombre, nombreFuncion, o.perfil.Nombre, len(registros))
+	for _, r := range registros {
+		fmt.Printf("%s %-7s %s\n", r.Fecha.Format("2006-01-02 15:04:05"), r.Fuente, strings.TrimRight(r.Mensaje, "\n"))
+	}
+	if len(registros) == 0 {
+		fmt.Println("(sin registros en la ventana indicada)")
+	}
+}
+
+// appsURL muestra la URL web de una app, y con --copiar la deja en el
+// portapapeles (Windows: clip) o con --abrir la abre en el navegador.
+func appsURL(args []string) {
+	fs := flag.NewFlagSet("apps url", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	copiar := fs.Bool("copiar", false, "copiar la URL al portapapeles")
+	abrir := fs.Bool("abrir", false, "abrir la URL en el navegador")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir]")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	if fs.NArg() != 1 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	objetivo := fs.Arg(0)
+
+	lista, _, _, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	lista, err = filtrarPerfiles(lista, *cuenta)
+	if err != nil {
+		salirError(err)
+	}
+	resultados := listarAppsTodas(lista, true)
+	for _, r := range resultados {
+		if r.Error != nil {
+			continue
+		}
+		for _, app := range r.Valor.apps {
+			if app.ID != objetivo && app.Nombre != objetivo {
+				continue
+			}
+			urls := r.Valor.urls[app.ID]
+			if len(urls) == 0 {
+				salirError(fmt.Errorf("la app %q (cuenta %s) no tiene URL web", app.Nombre, r.Perfil.Nombre))
+			}
+			url := urls[0]
+			fmt.Printf("%s (cuenta %s, app %q)\n", url, r.Perfil.Nombre, app.Nombre)
+			if len(urls) > 1 {
+				for _, u := range urls[1:] {
+					fmt.Println(u)
+				}
+			}
+			if *copiar {
+				cmd := exec.Command("clip")
+				cmd.Stdin = strings.NewReader(url)
+				if err := cmd.Run(); err != nil {
+					salirError(fmt.Errorf("no se pudo copiar al portapapeles: %w", err))
+				}
+				fmt.Println("URL copiada al portapapeles.")
+			}
+			if *abrir {
+				cmd := exec.Command("cmd", "/c", "start", "", url)
+				if err := cmd.Run(); err != nil {
+					salirError(fmt.Errorf("no se pudo abrir el navegador: %w", err))
+				}
+				fmt.Println("URL abierta en el navegador.")
+			}
+			return
+		}
 	}
 	salirError(fmt.Errorf("no hay ninguna app con id o nombre %q", objetivo))
 }

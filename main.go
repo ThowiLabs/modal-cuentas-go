@@ -1,17 +1,30 @@
 // modal-cuentas-go: CLI estatico y portable para gestionar varias cuentas de
 // Modal desde una sola herramienta, consumiendo la API de Modal directamente
-// (sin llamar al CLI de Python), salvo el despliegue, que en v1 se delega al
+// (sin llamar al CLI de Python), salvo el despliegue, que en v2 se delega al
 // CLI de Python porque el SDK de Go no lo cubre (ver cmd/proyectos.go).
 //
 // Uso:
 //
 //	modal-cuentas-go cuentas listar
 //	modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO
-//	modal-cuentas-go credito [--cuenta NOMBRE] [--json]
+//	modal-cuentas-go cuentas activa <nombre>
+//	modal-cuentas-go cuentas sin-uso
+//	modal-cuentas-go credito [--cuenta NOMBRE] [--json] [--total]
+//	modal-cuentas-go credito historial [--dias N] [--local]
+//	modal-cuentas-go credito guardar
 //	modal-cuentas-go apps listar [--cuenta NOMBRE] [--con-url]
-//	modal-cuentas-go apps detener <id|nombre> [--cuenta NOMBRE] [--si]
-//	modal-cuentas-go apps iniciar <id|nombre> [--cuenta NOMBRE] [--si]
+//	modal-cuentas-go apps buscar <texto>
+//	modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]
+//	modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si]
+//	modal-cuentas-go apps metricas <id|nombre> [--horas N]
+//	modal-cuentas-go apps registros <id|nombre> [--funcion NOMBRE]
+//	modal-cuentas-go apps url <id|nombre> [--copiar] [--abrir]
 //	modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE
+//	modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuentas A,B
+//	modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE]
+//	modal-cuentas-go proyectos listar
+//	modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano]
+//	modal-cuentas-go reporte [--formato json|csv] [--salida RUTA]
 package main
 
 import (
@@ -22,7 +35,7 @@ import (
 )
 
 // Version del CLI.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 func ayuda() {
 	fmt.Printf(`modal-cuentas-go %s: gestion multi-cuenta de Modal, 100%% en Go.
@@ -30,11 +43,23 @@ func ayuda() {
 Uso:
   modal-cuentas-go cuentas listar
   modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar]
-  modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json]
-  modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url]
-  modal-cuentas-go apps detener <id|nombre> [--cuenta NOMBRE] [--si]
-  modal-cuentas-go apps iniciar <id|nombre> [--cuenta NOMBRE] [--si]
-  modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--config RUTA]
+  modal-cuentas-go cuentas activa <nombre>
+  modal-cuentas-go cuentas sin-uso
+  modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]
+  modal-cuentas-go credito historial [--dias N] [--local] [--json]
+  modal-cuentas-go credito guardar
+  modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
+  modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url]
+  modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]
+  modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si]
+  modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]
+  modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N]
+  modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir]
+  modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--cuentas A,B] [--gpu GPU] [--horas N] [--seco]
+  modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N]
+  modal-cuentas-go proyectos listar
+  modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano]
+  modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 
 Cuentas:
   Por defecto se leen de MODAL_CONFIG_PATH, de cuentas.toml junto al
@@ -62,6 +87,8 @@ func main() {
 		cmd.Apps(os.Args[2:])
 	case "proyectos":
 		cmd.Proyectos(os.Args[2:])
+	case "reporte":
+		cmd.Reporte(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "comando desconocido: %s\n", os.Args[1])
 		ayuda()
