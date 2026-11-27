@@ -8,7 +8,8 @@ fix de almacenamiento para los Volumes incluido.
 Si vas a crear un proyecto nuevo en Modal (tú o otra IA), copia esta
 carpeta junto a tu app e importa la imagen base en vez de definir una
 desde cero. Ya trae resuelto el problema de los hard links en los
-Volumes y una lista de presets de GPU y CPU con precios.
+Volumes y una lista de presets de GPU y CPU (sin precios: cambian,
+consúltalos en vivo en modal.com/pricing).
 
 ## El problema del almacenamiento (el fix)
 
@@ -35,10 +36,9 @@ Límites:
 - La copia duplica el espacio en disco (un snapshot ocupa lo mismo
   que el checkpoint original).
 
-Origen: nace del proyecto Neo-TTS Studio (cuenta-ejemplo/neo-tts-studio),
+Origen: nace del proyecto Neo-TTS Studio,
 donde el error aparecía al crear el snapshot de voz. Probado en
-producción en Modal (deploy del 2026-11-24 en la cuenta
-cuenta-ejemplo, GPU T4).
+producción en Modal (deploy del 2026-11-24, GPU T4).
 
 ## Archivos
 
@@ -160,35 +160,32 @@ enlaces publicos, y no hace falta para trabajar proyectos.
 
 ## Presets de GPU
 
-| GPU | VRAM | $/h solo GPU | $/h total* |
-|-----|------|-------------|-----------|
-| T4 | 16 GB | 0.59 | 0.91 |
-| L4 | 24 GB | 0.80 | 1.12 |
-| A10 | 24 GB | 1.10 | 1.42 |
-| L40S | 48 GB | 1.95 | 2.27 |
-| A100 40 GB | 40 GB | 2.10 | 2.42 |
-| A100 80 GB | 80 GB | 2.50 | 2.82 |
-| H100 | 80 GB | 3.95 | 4.27 |
+| GPU | VRAM |
+|-----|------|
+| T4 | 16 GB |
+| L4 | 24 GB |
+| A10 | 24 GB |
+| L40S | 48 GB |
+| A100 40 GB | 40 GB |
+| A100 80 GB | 80 GB |
+| H100 | 80 GB |
 
-\* Total con 4 CPU + 16 GiB RAM ($0.32/h). Precios de
-modal.com/pricing, verificados en nov 2026; confírmalos ahí antes
-de presupuestar.
+Los precios cambian: consúltalos en vivo en modal.com/pricing antes de presupuestar. El total por hora es la GPU más la CPU y la RAM del preset.
 
 Recomendación: L4 es la mejor relación calidad/precio para modelos
 de ~13 GB; L40S si necesitas 48 GB de VRAM; T4 para pruebas baratas.
 
 ## Presets de CPU
 
-| Preset | vCPU | RAM | $/h aprox. |
-|--------|------|-----|-----------|
-| cpu-1 | 1 | 2 GiB | 0.07 |
-| cpu-2 | 2 | 4 GiB | 0.13 |
-| cpu-4 | 4 | 8 GiB | 0.26 |
-| cpu-4-16 | 4 | 16 GiB | 0.32 |
-| cpu-8 | 8 | 32 GiB | 0.64 |
+| Preset | vCPU | RAM |
+|--------|------|-----|
+| cpu-1 | 1 | 2 GiB |
+| cpu-2 | 2 | 4 GiB |
+| cpu-4 | 4 | 8 GiB |
+| cpu-4-16 | 4 | 16 GiB |
+| cpu-8 | 8 | 32 GiB |
 
-Referencia verificada: 4 CPU + 16 GiB = $0.32/h. El resto es
-proporcional a eso; son aproximados.
+Los precios de CPU y RAM también cambian: consúltalos en vivo en modal.com/pricing antes de presupuestar.
 
 Para una función CPU: `cpu=base.CPU_PRESETS["cpu-4"]["cpu"]` y
 `memory=base.CPU_PRESETS["cpu-4"]["memory"]`.
