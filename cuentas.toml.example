@@ -10,6 +10,8 @@ mensual = 30.0
 [limites]
 # Tope de gasto por cuenta en dolares. Lo usable de una cuenta es
 # max(0, limite - gastado). Por defecto $29 para todas.
+# `cuentas limite --todas <monto>` pone ese monto como global y
+# tambien como limite propio de cada cuenta que ya tenga uno.
 por_defecto = 29.0
 # Limite propio para una cuenta (descomentar y poner el nombre real):
 # cuenta-ejemplo = 10.0

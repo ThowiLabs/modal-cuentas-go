@@ -7,8 +7,13 @@
 //
 // Cada cuenta usa su limite propio si lo tiene, o por_defecto si no.
 // El limite por defecto es $29, el mismo tope usable que usa
-// modal-cuentas (Python). Solo toca ese archivo local; nunca toca
-// tokens (los deja tal cual estan).
+// modal-cuentas (Python). Un limite propio es "especifico" y
+// por_defecto es el limite "global": el listado distingue ambos.
+// El limite global tambien se puede imponer a todas las cuentas a
+// la vez (EstablecerLimiteTodas): pone por_defecto y fija cada
+// limite propio que exista al mismo monto, para que ninguna cuenta
+// conserve un tope distinto. Solo toca ese archivo local; nunca
+// toca tokens (los deja tal cual estan).
 package cuentas
 
 import (
@@ -69,6 +74,18 @@ func (l Limites) Para(nombre string) float64 {
 	return l.PorDefecto
 }
 
+// Origen dice de donde sale el limite efectivo de una cuenta:
+// "especifico" si tiene limite propio en [limites], "global" si
+// usa por_defecto. Un limite propio que vale lo mismo que el global
+// sigue siendo especifico: el origen es donde esta guardado, no el
+// valor.
+func (l Limites) Origen(nombre string) string {
+	if _, ok := l.PorCuenta[nombre]; ok {
+		return "especifico"
+	}
+	return "global"
+}
+
 // EstablecerLimite fija el limite de gasto de una cuenta en la tabla
 // [limites] del archivo de cuentas. El monto tiene que ser mayor que
 // cero. No toca ninguna otra tabla (ni los tokens).
@@ -82,8 +99,10 @@ func EstablecerLimite(ruta, nombre string, monto float64) error {
 }
 
 // EstablecerLimiteTodas fija el mismo limite para todas las cuentas:
-// pone por_defecto y quita los limites propios de cada cuenta, para
-// que ninguna cuenta conserve un tope distinto.
+// pone por_defecto y fija cada limite propio que exista al mismo
+// monto, para que ninguna cuenta conserve un tope distinto. Los
+// limites propios no se borran: quedan en el archivo con el valor
+// global.
 func EstablecerLimiteTodas(ruta string, monto float64) error {
 	if monto <= 0 {
 		return fmt.Errorf("el limite tiene que ser mayor que cero (se pidio $%.2f)", monto)
@@ -91,7 +110,7 @@ func EstablecerLimiteTodas(ruta string, monto float64) error {
 	return guardarLimites(ruta, func(tabla map[string]any) {
 		for clave := range tabla {
 			if clave != "por_defecto" {
-				delete(tabla, clave)
+				tabla[clave] = monto
 			}
 		}
 		tabla["por_defecto"] = monto

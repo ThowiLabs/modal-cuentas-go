@@ -91,9 +91,11 @@ modal-cuentas-go cuentas limite
 ```
 
 `cuentas limite --todas <monto>` pone el mismo limite para todas las
-cuentas (y quita los limites propios que hubiera). Sin argumentos, lista
-los limites actuales. `cuentas listar` tambien muestra el limite de cada
-cuenta. El limite es un tope de gasto, no de saldo: lo usable es
+cuentas: cambia `por_defecto` y cada limite propio que hubiera pasa a
+valer ese monto (el global sobrescribe los especificos, no solo cambia
+el defecto). Sin argumentos, lista los limites actuales con su origen
+(global o especifico por cuenta). `cuentas listar` tambien muestra el
+limite de cada cuenta. El limite es un tope de gasto, no de saldo: lo usable es
 `limite - gastado` (nunca negativo), asi que una cuenta con limite $10 y
 $10 gastados tiene $0 usable aunque le queden $20 del presupuesto.
 

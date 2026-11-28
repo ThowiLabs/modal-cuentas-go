@@ -172,7 +172,11 @@ func cuentasSinUso(args []string) {
 //
 //	cuentas limite <cuenta> <monto>   limite propio para una cuenta
 //	cuentas limite --todas <monto>    el mismo limite para todas
+//	                                (los limites propios pasan a
+//	                                valer ese monto)
 //	cuentas limite                    lista los limites actuales
+//	                                con su origen (global o
+//	                                especifico)
 //
 // El limite es un tope de gasto: lo usable de una cuenta es
 // max(0, limite - gastado). El limite por defecto es $29. Sin
@@ -180,7 +184,7 @@ func cuentasSinUso(args []string) {
 func cuentasLimite(args []string) {
 	fs := flag.NewFlagSet("cuentas limite", flag.ExitOnError)
 	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
-	todas := fs.Bool("todas", false, "poner el mismo limite para todas las cuentas (quita los limites propios)")
+	todas := fs.Bool("todas", false, "poner el mismo limite para todas las cuentas (los limites propios pasan a valer ese monto)")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA]")
 		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas limite --todas <monto> [--config RUTA]")
@@ -201,9 +205,9 @@ func cuentasLimite(args []string) {
 			salirError(err)
 		}
 		fmt.Printf("Limites de gasto en %s (por defecto %s):\n", ruta, dinero(limites.PorDefecto))
-		fmt.Printf("%-28s %10s\n", "CUENTA", "LIMITE")
+		fmt.Printf("%-28s %10s %s\n", "CUENTA", "LIMITE", "ORIGEN")
 		for _, p := range lista {
-			fmt.Printf("%-28s %10s\n", p.Nombre, dinero(limites.Para(p.Nombre)))
+			fmt.Printf("%-28s %10s %s\n", p.Nombre, dinero(limites.Para(p.Nombre)), limites.Origen(p.Nombre))
 		}
 		return
 	}
