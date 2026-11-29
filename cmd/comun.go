@@ -9,6 +9,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
@@ -119,4 +120,14 @@ func cliente(ctx context.Context, p cuentas.Perfil) (*modalapi.Cliente, error) {
 func salirError(err error) {
 	fmt.Fprintf(os.Stderr, "error: %v\n", err)
 	os.Exit(1)
+}
+
+// imprimirJSON escribe un valor como JSON con sangria en stdout.
+// Es la salida de los comandos con --json: solo JSON valido, sin texto.
+func imprimirJSON(v any) {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		salirError(err)
+	}
 }

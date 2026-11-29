@@ -30,6 +30,35 @@ type creditoJSON struct {
 	Error             string             `json:"error,omitempty"`
 }
 
+// totalesJSON es el total de `credito --json --total`.
+type totalesJSON struct {
+	Gastado float64 `json:"gastado"`
+	Libre   float64 `json:"libre"`
+	Usable  float64 `json:"usable"`
+}
+
+// proyeccionJSON es una proyeccion de horas por GPU de
+// `credito --json --total`.
+type proyeccionJSON struct {
+	GPU           string  `json:"gpu"`
+	Horas         float64 `json:"horas"`
+	TarifaPorHora float64 `json:"tarifa_por_hora"`
+}
+
+// creditoTotalJSON es la salida de `credito --json --total`: las cuentas,
+// los totales y la proyeccion de horas por GPU con el usable total.
+type creditoTotalJSON struct {
+	Cuentas           []creditoJSON    `json:"cuentas"`
+	Totales           totalesJSON      `json:"totales"`
+	ProyeccionesHoras []proyeccionJSON `json:"proyecciones_horas"`
+}
+
+// guardarJSON es la salida de `credito guardar --json`.
+type guardarJSON struct {
+	Guardadas int    `json:"guardadas"`
+	Archivo   string `json:"archivo"`
+}
+
 // Credito ejecuta el subcomando credito: gasto y credito restante por
 // cuenta, con totales, proyecciones por GPU y alarmas. Subcomandos:
 //
@@ -108,13 +137,22 @@ func Credito(args []string) {
 			}
 			salida = append(salida, item)
 		}
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(salida); err != nil {
-			salirError(err)
+		if *total {
+			g, l, u := totales(resultados, presupuesto, limites)
+			proyecciones := []proyeccionJSON{}
+			for _, p := range costos.Proyecciones(u) {
+				proyecciones = append(proyecciones, proyeccionJSON{GPU: p.GPU, Horas: p.Horas, TarifaPorHora: costos.Tarifas[p.GPU]})
+			}
+			imprimirJSON(creditoTotalJSON{Cuentas: salida, Totales: totalesJSON{Gastado: g, Libre: l, Usable: u}, ProyeccionesHoras: proyecciones})
+		} else {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(salida); err != nil {
+				salirError(err)
+			}
 		}
 		if *guardar {
-			guardarInstantaneas(resultados, presupuesto)
+			guardarInstantaneasJSON(resultados, presupuesto)
 		}
 		return
 	}
@@ -169,7 +207,7 @@ func Credito(args []string) {
 	revisarAlarmas(resultados, presupuesto, limCuenta, limTotal, limites)
 
 	if *guardar {
-		guardarInstantaneas(resultados, presupuesto)
+		guardarInstantaneasTexto(resultados, presupuesto)
 	}
 }
 
@@ -249,8 +287,9 @@ func revisarAlarmas(resultados []resultado[*modalapi.Resumen], presupuesto, limC
 }
 
 // guardarInstantaneas guarda una instantanea por cuenta en el historial
-// local junto al ejecutable e imprime donde quedo.
-func guardarInstantaneas(resultados []resultado[*modalapi.Resumen], presupuesto float64) {
+// local junto al ejecutable. Devuelve la ruta del archivo y cuantas
+// instantaneas guardo (0 si todas las cuentas dieron error).
+func guardarInstantaneas(resultados []resultado[*modalapi.Resumen], presupuesto float64) (string, int, error) {
 	ahora := time.Now()
 	var nuevas []estado.Instantanea
 	for _, r := range resultados {
@@ -266,14 +305,41 @@ func guardarInstantaneas(resultados []resultado[*modalapi.Resumen], presupuesto 
 		})
 	}
 	if len(nuevas) == 0 {
-		fmt.Fprintln(os.Stderr, "no se guardo ninguna instantanea: todas las cuentas dieron error")
-		return
+		return "", 0, nil
 	}
 	ruta, err := estado.GuardarGasto(nuevas)
 	if err != nil {
+		return "", 0, err
+	}
+	return ruta, len(nuevas), nil
+}
+
+// guardarInstantaneasTexto guarda las instantaneas e imprime donde
+// quedaron (salida de texto).
+func guardarInstantaneasTexto(resultados []resultado[*modalapi.Resumen], presupuesto float64) {
+	ruta, n, err := guardarInstantaneas(resultados, presupuesto)
+	if err != nil {
 		salirError(err)
 	}
-	fmt.Printf("Instantanea guardada (%d cuentas) en %s\n", len(nuevas), ruta)
+	if n == 0 {
+		fmt.Fprintln(os.Stderr, "no se guardo ninguna instantanea: todas las cuentas dieron error")
+		return
+	}
+	fmt.Printf("Instantanea guardada (%d cuentas) en %s\n", n, ruta)
+}
+
+// guardarInstantaneasJSON guarda las instantaneas y avisa por stderr
+// (para no ensuciar la salida JSON de stdout).
+func guardarInstantaneasJSON(resultados []resultado[*modalapi.Resumen], presupuesto float64) {
+	ruta, n, err := guardarInstantaneas(resultados, presupuesto)
+	if err != nil {
+		salirError(err)
+	}
+	if n == 0 {
+		fmt.Fprintln(os.Stderr, "no se guardo ninguna instantanea: todas las cuentas dieron error")
+		return
+	}
+	fmt.Fprintf(os.Stderr, "Instantanea guardada (%d cuentas) en %s\n", n, ruta)
 }
 
 // creditoGuardar consulta el gasto y lo guarda en el historial local.
@@ -282,8 +348,9 @@ func creditoGuardar(args []string) {
 	cuenta := fs.String("cuenta", "", "guardar solo esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito guardar [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito guardar [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json]")
 		fmt.Fprintln(os.Stderr, "Guarda una instantanea del gasto en gasto-historial.json junto al ejecutable.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -299,7 +366,19 @@ func creditoGuardar(args []string) {
 	if err != nil {
 		salirError(err)
 	}
-	guardarInstantaneas(resumenes(lista), presupuesto)
+	ruta, n, err := guardarInstantaneas(resumenes(lista), presupuesto)
+	if err != nil {
+		salirError(err)
+	}
+	if *enJSON {
+		imprimirJSON(guardarJSON{Guardadas: n, Archivo: ruta})
+		return
+	}
+	if n == 0 {
+		fmt.Fprintln(os.Stderr, "no se guardo ninguna instantanea: todas las cuentas dieron error")
+		return
+	}
+	fmt.Printf("Instantanea guardada (%d cuentas) en %s\n", n, ruta)
 }
 
 // creditoHistorial muestra el gasto por dia. Por defecto usa el informe
@@ -365,7 +444,11 @@ func creditoHistorial(args []string) {
 	var fechas []string
 	for _, r := range resultados {
 		if r.Error != nil {
-			fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			if *enJSON {
+				fmt.Fprintf(os.Stderr, "%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			} else {
+				fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			}
 			continue
 		}
 		for _, d := range r.Valor.dias {

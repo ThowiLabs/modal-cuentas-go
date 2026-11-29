@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
@@ -17,6 +18,44 @@ import (
 	"github.com/ThowiLabs/modal-cuentas-go/internal/estado"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
 )
+
+// proyectoEstimarJSON es la salida de `proyectos estimar --json`.
+type proyectoEstimarJSON struct {
+	Archivo       string  `json:"archivo"`
+	App           string  `json:"app"`
+	GPU           string  `json:"gpu"`
+	TarifaPorHora float64 `json:"tarifa_por_hora"`
+	Horas         float64 `json:"horas"`
+	CostoEstimado float64 `json:"costo_estimado"`
+	Cuenta        string  `json:"cuenta,omitempty"`
+	Libre         float64 `json:"libre,omitempty"`
+	Alcanza       bool    `json:"alcanza"`
+}
+
+// proyectoDesplegarJSON es un item de `proyectos desplegar --json`.
+type proyectoDesplegarJSON struct {
+	Cuenta        string  `json:"cuenta"`
+	App           string  `json:"app"`
+	Archivo       string  `json:"archivo"`
+	GPU           string  `json:"gpu"`
+	CostoEstimado float64 `json:"costo_estimado"`
+	Desplegado    bool    `json:"desplegado"`
+	Seco          bool    `json:"seco,omitempty"`
+	URL           string  `json:"url,omitempty"`
+	Salida        string  `json:"salida,omitempty"`
+}
+
+// proyectoVolumenJSON es un item de `proyectos volumenes --json`.
+type proyectoVolumenJSON struct {
+	Cuenta      string `json:"cuenta"`
+	Volumen     string `json:"volumen"`
+	ID          string `json:"id"`
+	Creado      string `json:"creado"`
+	Tamano      string `json:"tamano,omitempty"`
+	TamanoBytes uint64 `json:"tamano_bytes,omitempty"`
+	Archivos    int    `json:"archivos,omitempty"`
+	Parcial     bool   `json:"parcial,omitempty"`
+}
 
 // Proyectos ejecuta el subcomando proyectos: desplegar, estimar, listar
 // y volumenes.
@@ -114,8 +153,9 @@ func proyectosEstimar(args []string) {
 	gpuFlag := fs.String("gpu", "", "GPU a estimar (T4, L4 o L40S; por defecto: la detectada en el proyecto)")
 	horas := fs.Float64("horas", 1, "horas de ejecucion a estimar")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N] [--json]")
 		fmt.Fprintln(os.Stderr, "Costo estimado de correr el proyecto, antes de desplegarlo. No despliega nada.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -131,29 +171,47 @@ func proyectosEstimar(args []string) {
 	if err != nil {
 		salirError(err)
 	}
-	fmt.Printf("Proyecto %s (app %q): GPU %s, %s/h, %.1f h -> costo estimado %s.\n",
-		archivo, nombreApp, gpu, dinero(costos.Tarifas[gpu]), *horas, dinero(costo))
-	if *cuenta == "" {
+	salida := proyectoEstimarJSON{Archivo: archivo, App: nombreApp, GPU: gpu, TarifaPorHora: costos.Tarifas[gpu], Horas: *horas, CostoEstimado: costo, Alcanza: true}
+	if *cuenta != "" {
+		lista, presupuestoArchivo, _, err := perfiles(*config)
+		if err != nil {
+			salirError(err)
+		}
+		presupuesto := presupuestoArchivo
+		if *presupuestoFlag > 0 {
+			presupuesto = *presupuestoFlag
+		}
+		perfil, err := cuentas.Buscar(lista, *cuenta)
+		if err != nil {
+			salirError(err)
+		}
+		libre, err := verificarCredito(context.Background(), perfil, presupuesto, costo)
+		salida.Cuenta = *cuenta
+		salida.Libre = libre
+		salida.Alcanza = err == nil
+		if *enJSON {
+			imprimirJSON(salida)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "error: la cuenta %s tiene %s libre y el costo estimado es %s; no alcanza\n", perfil.Nombre, dinero(libre), dinero(costo))
+				os.Exit(1)
+			}
+			return
+		}
+		fmt.Printf("Proyecto %s (app %q): GPU %s, %s/h, %.1f h -> costo estimado %s.\n",
+			archivo, nombreApp, gpu, dinero(costos.Tarifas[gpu]), *horas, dinero(costo))
+		if err != nil {
+			fmt.Printf("Cuenta %s: libre %s. NO ALCANZA: %v\n", perfil.Nombre, dinero(libre), err)
+			os.Exit(1)
+		}
+		fmt.Printf("Cuenta %s: libre %s. Alcanza para el costo estimado.\n", perfil.Nombre, dinero(libre))
 		return
 	}
-	lista, presupuestoArchivo, _, err := perfiles(*config)
-	if err != nil {
-		salirError(err)
+	if *enJSON {
+		imprimirJSON(salida)
+		return
 	}
-	presupuesto := presupuestoArchivo
-	if *presupuestoFlag > 0 {
-		presupuesto = *presupuestoFlag
-	}
-	perfil, err := cuentas.Buscar(lista, *cuenta)
-	if err != nil {
-		salirError(err)
-	}
-	libre, err := verificarCredito(context.Background(), perfil, presupuesto, costo)
-	if err != nil {
-		fmt.Printf("Cuenta %s: libre %s. NO ALCANZA: %v\n", perfil.Nombre, dinero(libre), err)
-		os.Exit(1)
-	}
-	fmt.Printf("Cuenta %s: libre %s. Alcanza para el costo estimado.\n", perfil.Nombre, dinero(libre))
+	fmt.Printf("Proyecto %s (app %q): GPU %s, %s/h, %.1f h -> costo estimado %s.\n",
+		archivo, nombreApp, gpu, dinero(costos.Tarifas[gpu]), *horas, dinero(costo))
 }
 
 func proyectosDesplegar(args []string) {
@@ -165,8 +223,9 @@ func proyectosDesplegar(args []string) {
 	horas := fs.Float64("horas", 1, "horas de ejecucion para el costo estimado previo al despliegue")
 	sinVerificacion := fs.Bool("sin-verificacion-credito", false, "desplegar sin verificar antes que el credito alcance")
 	seco := fs.Bool("seco", false, "mostrar lo que se haria sin desplegar nada")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE | --cuentas A,B [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE | --cuentas A,B [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco] [--json]")
 		fmt.Fprintln(os.Stderr, "Despliega un proyecto de Modal (Python) con la cuenta indicada, o con varias a la vez.")
 		fmt.Fprintln(os.Stderr, "Antes de desplegar verifica que el credito libre cubra el costo estimado de --horas horas de la GPU del proyecto.")
 		fmt.Fprintln(os.Stderr, "En v1 el despliegue se delega al CLI de Python (`modal deploy`): el SDK de Go no cubre el despliegue.")
@@ -218,46 +277,82 @@ func proyectosDesplegar(args []string) {
 	if err != nil {
 		salirError(err)
 	}
-	fmt.Printf("Costo estimado: GPU %s, %.1f h -> %s por cuenta.\n", gpu, *horas, dinero(costo))
+	// Con --json el progreso va a stderr para que stdout sea solo JSON.
+	imprimir := func(format string, a ...any) {
+		if *enJSON {
+			fmt.Fprintf(os.Stderr, format, a...)
+		} else {
+			fmt.Printf(format, a...)
+		}
+	}
+	imprimir("Costo estimado: GPU %s, %.1f h -> %s por cuenta.\n", gpu, *horas, dinero(costo))
+	resultados := []proyectoDesplegarJSON{}
 	if *seco {
 		for _, p := range perfilesDestino {
-			fmt.Printf("[seco] Se desplegaria %s en la cuenta %s con %s.\n", archivo, p.Nombre, modalExe)
+			imprimir("[seco] Se desplegaria %s en la cuenta %s con %s.\n", archivo, p.Nombre, modalExe)
+			resultados = append(resultados, proyectoDesplegarJSON{Cuenta: p.Nombre, App: nombreApp, Archivo: archivo, GPU: gpu, CostoEstimado: costo, Seco: true})
 		}
-		fmt.Println("No se desplego nada (--seco).")
+		imprimir("No se desplego nada (--seco).\n")
+		if *enJSON {
+			imprimirJSON(resultados)
+		}
 		return
 	}
 
 	for _, p := range perfilesDestino {
+		r := proyectoDesplegarJSON{Cuenta: p.Nombre, App: nombreApp, Archivo: archivo, GPU: gpu, CostoEstimado: costo}
 		if !*sinVerificacion {
 			libre, err := verificarCredito(context.Background(), p, presupuesto, costo)
 			if err != nil {
 				salirError(fmt.Errorf("cuenta %s: %w", p.Nombre, err))
 			}
-			fmt.Printf("Cuenta %s: libre %s, alcanza para %s.\n", p.Nombre, dinero(libre), dinero(costo))
+			imprimir("Cuenta %s: libre %s, alcanza para %s.\n", p.Nombre, dinero(libre), dinero(costo))
 		}
-		fmt.Println("Despliegue en Go (v1): el SDK de Go no cubre el despliegue de funciones;")
-		fmt.Printf("se delega al CLI de Python: %s deploy %s (cuenta %s).\n", modalExe, archivo, p.Nombre)
+		imprimir("Despliegue en Go (v1): el SDK de Go no cubre el despliegue de funciones;\n")
+		imprimir("se delega al CLI de Python: %s deploy %s (cuenta %s).\n", modalExe, archivo, p.Nombre)
 		cmd := exec.Command(modalExe, "deploy", archivo)
 		cmd.Env = append(os.Environ(),
 			"MODAL_PROFILE="+p.Nombre,
 			"MODAL_CONFIG_PATH="+rutaToml,
 		)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		cmd.Stdin = os.Stdin
+		var salida bytes.Buffer
+		if *enJSON {
+			cmd.Stdout = &salida
+			cmd.Stderr = &salida
+		} else {
+			cmd.Stdout = os.Stdout
+			cmd.Stderr = os.Stderr
+			cmd.Stdin = os.Stdin
+		}
 		if err := cmd.Run(); err != nil {
 			salirError(fmt.Errorf("modal deploy fallo en la cuenta %s: %w", p.Nombre, err))
 		}
-		fmt.Printf("Despliegue terminado en la cuenta %s.\n", p.Nombre)
-		registrarDespliegue(p, rutaProyecto, archivo, nombreApp)
+		r.Desplegado = true
+		r.Salida = salida.String()
+		imprimir("Despliegue terminado en la cuenta %s.\n", p.Nombre)
+		url, ruta, err := registrarDespliegue(p, rutaProyecto, archivo, nombreApp)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "aviso: no se pudo registrar el despliegue: %v\n", err)
+		} else {
+			r.URL = url
+			imprimir("Despliegue registrado en %s\n", ruta)
+			if url != "" {
+				imprimir("URL: %s\n", url)
+			}
+		}
+		resultados = append(resultados, r)
+	}
+	if *enJSON {
+		imprimirJSON(resultados)
 	}
 }
 
 // registrarDespliegue busca la URL de la app recien desplegada (si se
 // detecto su nombre) y guarda el despliegue en despliegues.json junto
 // al ejecutable. Si no se puede resolver la URL, se registra igual sin
-// URL: el registro dice en que cuenta quedo el proyecto.
-func registrarDespliegue(perfil cuentas.Perfil, rutaProyecto, archivo, nombreApp string) {
+// URL: el registro dice en que cuenta quedo el proyecto. Devuelve la
+// URL y la ruta del registro.
+func registrarDespliegue(perfil cuentas.Perfil, rutaProyecto, archivo, nombreApp string) (string, string, error) {
 	url := ""
 	if nombreApp != "" {
 		ctx := context.Background()
@@ -280,27 +375,31 @@ func registrarDespliegue(perfil cuentas.Perfil, rutaProyecto, archivo, nombreApp
 		URL:      url,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "aviso: no se pudo registrar el despliegue: %v\n", err)
-		return
+		return url, "", err
 	}
-	fmt.Printf("Despliegue registrado en %s\n", ruta)
-	if url != "" {
-		fmt.Printf("URL: %s\n", url)
-	}
+	return url, ruta, nil
 }
 
 // proyectosListar muestra el registro local de despliegues: en que cuenta
 // quedo cada proyecto y su URL.
 func proyectosListar(args []string) {
 	fs := flag.NewFlagSet("proyectos listar", flag.ExitOnError)
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos listar")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos listar [--json]")
 		fmt.Fprintln(os.Stderr, "Registro local de despliegues (despliegues.json junto al ejecutable).")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 	lista, err := estado.LeerDespliegues()
 	if err != nil {
 		salirError(err)
+	}
+	if *enJSON {
+		if lista == nil {
+			lista = []estado.Despliegue{}
+		}
+		imprimirJSON(lista)
+		return
 	}
 	if len(lista) == 0 {
 		fmt.Println("No hay despliegues registrados todavia. `proyectos desplegar` registra cada despliegue aqui.")
@@ -321,8 +420,9 @@ func proyectosVolumenes(args []string) {
 	cuenta := fs.String("cuenta", "", "listar solo esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conTamano := fs.Bool("con-tamano", false, "calcular tambien cuanto ocupa cada volumen sumando sus archivos (mas lento)")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--config RUTA] [--con-tamano]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--config RUTA] [--con-tamano] [--json]")
 		fmt.Fprintln(os.Stderr, "Volumenes de cada cuenta. La API no expone el tamano como campo: con --con-tamano se suma archivo por archivo (RPC VolumeListFiles, recursivo).")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -367,6 +467,33 @@ func proyectosVolumenes(args []string) {
 		}
 		return res, nil
 	})
+
+	if *enJSON {
+		salida := []proyectoVolumenJSON{}
+		for _, r := range resultados {
+			if r.Error != nil {
+				fmt.Fprintf(os.Stderr, "%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+				continue
+			}
+			for _, v := range r.Valor.vols {
+				item := proyectoVolumenJSON{Cuenta: r.Perfil.Nombre, Volumen: v.Nombre, ID: v.ID, Creado: v.Creado.Format("2006-01-02")}
+				if *conTamano {
+					if t, ok := r.Valor.tamanos[v.ID]; ok {
+						item.TamanoBytes = t
+						item.Tamano = costos.FormatoTamano(t)
+						if r.Valor.parcial[v.ID] {
+							item.Tamano = "~" + item.Tamano
+							item.Parcial = true
+						}
+						item.Archivos = r.Valor.archivos[v.ID]
+					}
+				}
+				salida = append(salida, item)
+			}
+		}
+		imprimirJSON(salida)
+		return
+	}
 
 	fmt.Printf("%-28s %-32s %-24s %-12s %10s %8s\n", "CUENTA", "VOLUMEN", "ID", "CREADO", "TAMANO", "ARCHIVOS")
 	for _, r := range resultados {

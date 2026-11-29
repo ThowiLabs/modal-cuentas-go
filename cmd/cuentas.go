@@ -20,6 +20,59 @@ func parseMonto(texto string) float64 {
 	return monto
 }
 
+// cuentaListaJSON es un item de `cuentas listar --json`.
+type cuentaListaJSON struct {
+	Cuenta string  `json:"cuenta"`
+	Limite float64 `json:"limite"`
+	Origen string  `json:"origen"`
+	Activa bool    `json:"activa"`
+}
+
+// cuentaGuardadaJSON es la salida de `cuentas agregar --json`.
+type cuentaGuardadaJSON struct {
+	Cuenta  string `json:"cuenta"`
+	Archivo string `json:"archivo"`
+}
+
+// cuentaActivaJSON es la salida de `cuentas activa --json`.
+type cuentaActivaJSON struct {
+	Cuenta  string `json:"cuenta"`
+	Activa  bool   `json:"activa"`
+	Archivo string `json:"archivo"`
+}
+
+// cuentaSinUsoJSON es un item de `cuentas sin-uso --json`.
+type cuentaSinUsoJSON struct {
+	Cuenta  string  `json:"cuenta"`
+	Gastado float64 `json:"gastado"`
+	Libre   float64 `json:"libre"`
+	Estado  string  `json:"estado"`
+	Error   string  `json:"error,omitempty"`
+}
+
+// limiteJSON es un item del listado de `cuentas limite --json`.
+type limiteJSON struct {
+	Cuenta string  `json:"cuenta"`
+	Limite float64 `json:"limite"`
+	Origen string  `json:"origen"`
+}
+
+// limitesListaJSON es la salida de `cuentas limite --json` sin argumentos.
+type limitesListaJSON struct {
+	PorDefecto float64      `json:"por_defecto"`
+	Limites    []limiteJSON `json:"limites"`
+}
+
+// limiteFijadoJSON es la salida de `cuentas limite <cuenta> <monto>
+// --json` y de `cuentas limite --todas <monto> --json`.
+type limiteFijadoJSON struct {
+	Cuenta  string  `json:"cuenta,omitempty"`
+	Todas   bool    `json:"todas,omitempty"`
+	Limite  float64 `json:"limite"`
+	Cuentas int     `json:"cuentas,omitempty"`
+	Archivo string  `json:"archivo"`
+}
+
 // Cuentas ejecuta el subcomando cuentas: listar, agregar, activa y sin-uso.
 func Cuentas(args []string) {
 	if len(args) == 0 {
@@ -46,8 +99,9 @@ func Cuentas(args []string) {
 func cuentasListar(args []string) {
 	fs := flag.NewFlagSet("cuentas listar", flag.ExitOnError)
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer (por defecto: MODAL_CONFIG_PATH, cuentas.toml junto al ejecutable o ~/.modal.toml)")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas listar [--config RUTA]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas listar [--config RUTA] [--json]")
 		fmt.Fprintln(os.Stderr, "Lista las cuentas del archivo de cuentas. Solo muestra nombres; nunca tokens.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -59,6 +113,14 @@ func cuentasListar(args []string) {
 	limites, err := cuentas.LeerLimites(ruta)
 	if err != nil {
 		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	if *enJSON {
+		salida := make([]cuentaListaJSON, 0, len(lista))
+		for _, p := range lista {
+			salida = append(salida, cuentaListaJSON{Cuenta: p.Nombre, Limite: limites.Para(p.Nombre), Origen: limites.Origen(p.Nombre), Activa: p.Activo})
+		}
+		imprimirJSON(salida)
+		return
 	}
 	fmt.Printf("Cuentas (%d) en %s:\n", len(lista), ruta)
 	fmt.Printf("%-28s %10s %s\n", "CUENTA", "LIMITE", "ACTIVA")
@@ -77,8 +139,9 @@ func cuentasAgregar(args []string) {
 	tokenSecret := fs.String("token-secret", "", "token secret de Modal (obligatorio)")
 	activo := fs.Bool("activo", false, "marcar la cuenta como activa")
 	forzar := fs.Bool("forzar", false, "sobrescribir la cuenta si ya existe")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]")
 		fmt.Fprintln(os.Stderr, "Guarda la cuenta en cuentas.toml junto al ejecutable (permiso 0600), como hace modal con ~/.modal.toml.")
 		fmt.Fprintln(os.Stderr, "El token solo se guarda en ese archivo local; nunca se escribe en el repositorio ni en los registros.")
 	}
@@ -91,6 +154,10 @@ func cuentasAgregar(args []string) {
 	if err != nil {
 		salirError(err)
 	}
+	if *enJSON {
+		imprimirJSON(cuentaGuardadaJSON{Cuenta: fs.Arg(0), Archivo: ruta})
+		return
+	}
 	fmt.Printf("Cuenta %q guardada en %s\n", fs.Arg(0), ruta)
 }
 
@@ -100,8 +167,9 @@ func cuentasAgregar(args []string) {
 func cuentasActiva(args []string) {
 	fs := flag.NewFlagSet("cuentas activa", flag.ExitOnError)
 	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas activa <nombre> [--config RUTA]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas activa <nombre> [--config RUTA] [--json]")
 		fmt.Fprintln(os.Stderr, "Marca una cuenta como activa y quita la marca a las demas, en el archivo de cuentas resuelto.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -117,6 +185,10 @@ func cuentasActiva(args []string) {
 	if err := cuentas.EstablecerActiva(ruta, nombre); err != nil {
 		salirError(err)
 	}
+	if *enJSON {
+		imprimirJSON(cuentaActivaJSON{Cuenta: nombre, Activa: true, Archivo: ruta})
+		return
+	}
 	fmt.Printf("Cuenta activa: %q (en %s)\n", nombre, ruta)
 }
 
@@ -127,8 +199,9 @@ func cuentasSinUso(args []string) {
 	fs := flag.NewFlagSet("cuentas sin-uso", flag.ExitOnError)
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares (por defecto: 30 o el de [presupuesto] del archivo de cuentas)")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas sin-uso [--config RUTA] [--presupuesto USD]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas sin-uso [--config RUTA] [--presupuesto USD] [--json]")
 		fmt.Fprintln(os.Stderr, "Cuentas sin gasto este mes o con el credito intacto.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -142,11 +215,10 @@ func cuentasSinUso(args []string) {
 		presupuesto = *presupuestoFlag
 	}
 	resultados := resumenes(lista)
-	fmt.Printf("%-28s %10s %10s  %s\n", "CUENTA", "GASTADO", "LIBRE", "ESTADO")
-	encontradas := 0
+	encontradas := []cuentaSinUsoJSON{}
 	for _, r := range resultados {
 		if r.Error != nil {
-			fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			encontradas = append(encontradas, cuentaSinUsoJSON{Cuenta: r.Perfil.Nombre, Error: r.Error.Error()})
 			continue
 		}
 		libre := presupuesto - r.Valor.Gastado
@@ -159,10 +231,30 @@ func cuentasSinUso(args []string) {
 		default:
 			continue
 		}
-		encontradas++
-		fmt.Printf("%-28s %10s %10s  %s\n", r.Perfil.Nombre, dinero(r.Valor.Gastado), dinero(libre), estado)
+		encontradas = append(encontradas, cuentaSinUsoJSON{Cuenta: r.Perfil.Nombre, Gastado: r.Valor.Gastado, Libre: libre, Estado: estado})
 	}
-	if encontradas == 0 {
+	sinUso := 0
+	for _, e := range encontradas {
+		if e.Estado != "" {
+			sinUso++
+		}
+	}
+	if *enJSON {
+		imprimirJSON(encontradas)
+		return
+	}
+	fmt.Printf("%-28s %10s %10s  %s\n", "CUENTA", "GASTADO", "LIBRE", "ESTADO")
+	for _, e := range encontradas {
+		if e.Error != "" {
+			fmt.Printf("%-28s error: %v\n", e.Cuenta, e.Error)
+			continue
+		}
+		if e.Estado == "" {
+			continue
+		}
+		fmt.Printf("%-28s %10s %10s  %s\n", e.Cuenta, dinero(e.Gastado), dinero(e.Libre), e.Estado)
+	}
+	if sinUso == 0 {
 		fmt.Println("Ninguna cuenta esta sin uso ni con el credito intacto.")
 	}
 }
@@ -185,10 +277,11 @@ func cuentasLimite(args []string) {
 	fs := flag.NewFlagSet("cuentas limite", flag.ExitOnError)
 	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
 	todas := fs.Bool("todas", false, "poner el mismo limite para todas las cuentas (los limites propios pasan a valer ese monto)")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA]")
-		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas limite --todas <monto> [--config RUTA]")
-		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas limite [--config RUTA]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas limite [--config RUTA] [--json]")
 		fmt.Fprintln(os.Stderr, "Limite de gasto por cuenta (tope: usable = limite - gastado, nunca negativo). Por defecto $29.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -203,6 +296,14 @@ func cuentasLimite(args []string) {
 		limites, err := cuentas.LeerLimites(ruta)
 		if err != nil {
 			salirError(err)
+		}
+		if *enJSON {
+			salida := limitesListaJSON{PorDefecto: limites.PorDefecto, Limites: []limiteJSON{}}
+			for _, p := range lista {
+				salida.Limites = append(salida.Limites, limiteJSON{Cuenta: p.Nombre, Limite: limites.Para(p.Nombre), Origen: limites.Origen(p.Nombre)})
+			}
+			imprimirJSON(salida)
+			return
 		}
 		fmt.Printf("Limites de gasto en %s (por defecto %s):\n", ruta, dinero(limites.PorDefecto))
 		fmt.Printf("%-28s %10s %s\n", "CUENTA", "LIMITE", "ORIGEN")
@@ -222,6 +323,10 @@ func cuentasLimite(args []string) {
 		if err := cuentas.EstablecerLimiteTodas(ruta, monto); err != nil {
 			salirError(err)
 		}
+		if *enJSON {
+			imprimirJSON(limiteFijadoJSON{Todas: true, Limite: monto, Cuentas: len(lista), Archivo: ruta})
+			return
+		}
 		fmt.Printf("Limite de %s para todas las cuentas (%d) en %s.\n", dinero(monto), len(lista), ruta)
 		return
 	}
@@ -237,6 +342,10 @@ func cuentasLimite(args []string) {
 	monto = parseMonto(fs.Arg(1))
 	if err := cuentas.EstablecerLimite(ruta, nombre, monto); err != nil {
 		salirError(err)
+	}
+	if *enJSON {
+		imprimirJSON(limiteFijadoJSON{Cuenta: nombre, Limite: monto, Archivo: ruta})
+		return
 	}
 	fmt.Printf("Limite de %s para la cuenta %q en %s.\n", dinero(monto), nombre, ruta)
 }

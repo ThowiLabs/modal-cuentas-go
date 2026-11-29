@@ -5,29 +5,33 @@
 //
 // Uso:
 //
-//	modal-cuentas-go cuentas listar
-//	modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO
-//	modal-cuentas-go cuentas activa <nombre>
-//	modal-cuentas-go cuentas sin-uso
-//	modal-cuentas-go cuentas limite <cuenta> <monto>
-//	modal-cuentas-go cuentas limite --todas <monto>
+//	modal-cuentas-go cuentas listar [--json]
+//	modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--json]
+//	modal-cuentas-go cuentas activa <nombre> [--json]
+//	modal-cuentas-go cuentas sin-uso [--json]
+//	modal-cuentas-go cuentas limite <cuenta> <monto> [--json]
+//	modal-cuentas-go cuentas limite --todas <monto> [--json]
 //	modal-cuentas-go credito [--cuenta NOMBRE] [--json] [--total]
-//	modal-cuentas-go credito historial [--dias N] [--local]
-//	modal-cuentas-go credito guardar
-//	modal-cuentas-go precios [--actualizar]
-//	modal-cuentas-go horas <gpu> [--cuenta NOMBRE]
-//	modal-cuentas-go apps listar [--cuenta NOMBRE] [--con-url]
-//	modal-cuentas-go apps buscar <texto>
-//	modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]
-//	modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si]
-//	modal-cuentas-go apps metricas <id|nombre> [--horas N]
-//	modal-cuentas-go apps registros <id|nombre> [--funcion NOMBRE]
-//	modal-cuentas-go apps url <id|nombre> [--copiar] [--abrir]
-//	modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE
-//	modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuentas A,B
-//	modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE]
-//	modal-cuentas-go proyectos listar
-//	modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano]
+//	modal-cuentas-go credito historial [--dias N] [--local] [--json]
+//	modal-cuentas-go credito guardar [--json]
+//	modal-cuentas-go precios [--actualizar] [--json]
+//	modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--json]
+//	modal-cuentas-go apps listar [--cuenta NOMBRE] [--con-url] [--json]
+//	modal-cuentas-go apps buscar <texto> [--json]
+//	modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+//	modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+//	modal-cuentas-go apps metricas <id|nombre> [--horas N] [--json]
+//	modal-cuentas-go apps registros <id|nombre> [--funcion NOMBRE] [--json]
+//	modal-cuentas-go apps url <id|nombre> [--copiar] [--abrir] [--json]
+//	modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50
+//	modal-cuentas-go apps guardia start --config RUTA
+//	modal-cuentas-go apps guardia estado --config RUTA
+//	modal-cuentas-go apps guardia detener --config RUTA
+//	modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--json]
+//	modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuentas A,B [--json]
+//	modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--json]
+//	modal-cuentas-go proyectos listar [--json]
+//	modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
 //	modal-cuentas-go reporte [--formato json|csv] [--salida RUTA]
 package main
 
@@ -39,34 +43,38 @@ import (
 )
 
 // Version del CLI.
-const Version = "0.3.1"
+const Version = "0.4.0"
 
 func ayuda() {
 	fmt.Printf(`modal-cuentas-go %s: gestion multi-cuenta de Modal, 100%% en Go.
 
 Uso:
-  modal-cuentas-go cuentas listar
-  modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar]
-  modal-cuentas-go cuentas activa <nombre>
-  modal-cuentas-go cuentas sin-uso
-  modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA]
-  modal-cuentas-go cuentas limite --todas <monto> [--config RUTA]
+  modal-cuentas-go cuentas listar [--json]
+  modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
+  modal-cuentas-go cuentas activa <nombre> [--json]
+  modal-cuentas-go cuentas sin-uso [--json]
+  modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
+  modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
   modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]
   modal-cuentas-go credito historial [--dias N] [--local] [--json]
-  modal-cuentas-go credito guardar
+  modal-cuentas-go credito guardar [--json]
   modal-cuentas-go precios [--actualizar] [--json]
   modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
   modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
-  modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url]
-  modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]
-  modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si]
+  modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url] [--json]
+  modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+  modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
   modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]
-  modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N]
-  modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir]
-  modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--cuentas A,B] [--gpu GPU] [--horas N] [--seco]
-  modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N]
-  modal-cuentas-go proyectos listar
-  modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano]
+  modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--json]
+  modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir] [--json]
+  modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50 [--cuenta NOMBRE] [--intervalo 60] [--hook RUTA] [--espera 30] [--espera-maxima 60]
+  modal-cuentas-go apps guardia start --config RUTA [--primer-plano]
+  modal-cuentas-go apps guardia estado --config RUTA
+  modal-cuentas-go apps guardia detener --config RUTA
+  modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--cuentas A,B] [--gpu GPU] [--horas N] [--seco] [--json]
+  modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N] [--json]
+  modal-cuentas-go proyectos listar [--json]
+  modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
   modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 
 Cuentas:

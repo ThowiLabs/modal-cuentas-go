@@ -15,11 +15,68 @@ import (
 	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
 )
 
+// appJSON es la forma en JSON de una app (apps listar y apps buscar).
+type appJSON struct {
+	Cuenta    string   `json:"cuenta"`
+	App       string   `json:"app"`
+	ID        string   `json:"id"`
+	Estado    string   `json:"estado"`
+	Tareas    int32    `json:"tareas"`
+	URLs      []string `json:"urls,omitempty"`
+	Funciones []string `json:"funciones,omitempty"`
+}
+
+// appAccionJSON es un item de `apps detener --json` y de
+// `apps iniciar --json`.
+type appAccionJSON struct {
+	appJSON
+	Ejecutado bool   `json:"ejecutado"`
+	URL       string `json:"url,omitempty"`
+}
+
+// appsDetenidasJSON es la salida de `apps detener --json`.
+type appsDetenidasJSON struct {
+	Detenidas     []appAccionJSON `json:"detenidas"`
+	NoEncontradas []string        `json:"no_encontradas,omitempty"`
+}
+
+// appsIniciadasJSON es la salida de `apps iniciar --json`.
+type appsIniciadasJSON struct {
+	Iniciadas     []appAccionJSON `json:"iniciadas"`
+	NoEncontradas []string        `json:"no_encontradas,omitempty"`
+}
+
+// registroJSON es un registro de `apps registros --json`.
+type registroJSON struct {
+	Fecha   string `json:"fecha"`
+	Fuente  string `json:"fuente"`
+	Mensaje string `json:"mensaje"`
+}
+
+// registrosSalidaJSON es la salida de `apps registros --json`.
+type registrosSalidaJSON struct {
+	Cuenta    string         `json:"cuenta"`
+	App       string         `json:"app"`
+	Funcion   string         `json:"funcion"`
+	Registros []registroJSON `json:"registros"`
+}
+
+// appURLJSON es un item de `apps url --json`.
+type appURLJSON struct {
+	Cuenta  string   `json:"cuenta"`
+	App     string   `json:"app"`
+	ID      string   `json:"id"`
+	URL     string   `json:"url"`
+	URLs    []string `json:"urls"`
+	Copiada bool     `json:"copiada"`
+	Abierta bool     `json:"abierta"`
+}
+
 // Apps ejecuta el subcomando apps: listar, buscar, detener, iniciar,
-// metricas, registros y url.
+// metricas, registros, url y guardia.
 func Apps(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps <listar|buscar|detener|iniciar|metricas|registros|url>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps <listar|buscar|detener|iniciar|metricas|registros|url|guardia>")
 		os.Exit(2)
 	}
 	switch args[0] {
@@ -37,6 +94,8 @@ func Apps(args []string) {
 		appsRegistros(args[1:])
 	case "url":
 		appsURL(args[1:])
+	case "guardia":
+		AppsGuardia(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "subcomando desconocido: apps %s\n", args[0])
 		os.Exit(2)
@@ -98,18 +157,10 @@ func appsListar(args []string) {
 	resultados := listarAppsTodas(lista, *conURL)
 
 	if *enJSON {
-		type appJSON struct {
-			Cuenta    string   `json:"cuenta"`
-			App       string   `json:"app"`
-			ID        string   `json:"id"`
-			Estado    string   `json:"estado"`
-			Tareas    int32    `json:"tareas"`
-			URLs      []string `json:"urls,omitempty"`
-			Funciones []string `json:"funciones,omitempty"`
-		}
 		salida := []appJSON{}
 		for _, r := range resultados {
 			if r.Error != nil {
+				fmt.Fprintf(os.Stderr, "%-28s error: %v\n", r.Perfil.Nombre, r.Error)
 				continue
 			}
 			for _, app := range r.Valor.apps {
@@ -149,8 +200,9 @@ func appsBuscar(args []string) {
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conURL := fs.Bool("con-url", false, "resolver tambien la URL web de cada coincidencia")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--config RUTA] [--con-url]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]")
 		fmt.Fprintln(os.Stderr, "Busca por nombre o id (coincidencia parcial, sin distinguir mayusculas) en todas las cuentas.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -169,23 +221,37 @@ func appsBuscar(args []string) {
 		salirError(err)
 	}
 	resultados := listarAppsTodas(lista, *conURL)
-	encontradas := 0
+	encontradas := []appJSON{}
 	for _, r := range resultados {
 		if r.Error != nil {
-			fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			if *enJSON {
+				fmt.Fprintf(os.Stderr, "%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			} else {
+				fmt.Printf("%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+			}
 			continue
 		}
 		for _, app := range r.Valor.apps {
 			if !strings.Contains(strings.ToLower(app.Nombre), texto) && !strings.Contains(strings.ToLower(app.ID), texto) {
 				continue
 			}
-			encontradas++
-			url := strings.Join(r.Valor.urls[app.ID], " ")
-			fmt.Printf("%-28s %-32s %-24s %-11s %6d  %s\n",
-				r.Perfil.Nombre, app.Nombre, app.ID, app.Estado, app.Tareas, url)
+			encontradas = append(encontradas, appJSON{
+				Cuenta: r.Perfil.Nombre, App: app.Nombre, ID: app.ID,
+				Estado: app.Estado, Tareas: app.Tareas,
+				URLs: r.Valor.urls[app.ID], Funciones: app.Funciones,
+			})
 		}
 	}
-	if encontradas == 0 {
+	if *enJSON {
+		imprimirJSON(encontradas)
+		return
+	}
+	for _, e := range encontradas {
+		url := strings.Join(e.URLs, " ")
+		fmt.Printf("%-28s %-32s %-24s %-11s %6d  %s\n",
+			e.Cuenta, e.App, e.ID, e.Estado, e.Tareas, url)
+	}
+	if len(encontradas) == 0 {
 		fmt.Printf("No hay ninguna app que contenga %q.\n", fs.Arg(0))
 	}
 }
@@ -232,8 +298,9 @@ func appsDetener(args []string) {
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	si := fs.Bool("si", false, "confirmar la detencion")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]")
 		fmt.Fprintln(os.Stderr, "Sin --si solo muestra las apps que se detendrian, sin tocar nada.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -252,6 +319,37 @@ func appsDetener(args []string) {
 	}
 
 	encontrados, noEncontrados := localizarApps(lista, fs.Args())
+	if *enJSON {
+		salida := appsDetenidasJSON{Detenidas: []appAccionJSON{}, NoEncontradas: noEncontrados}
+		for _, o := range encontrados {
+			salida.Detenidas = append(salida.Detenidas, appAccionJSON{
+				appJSON: appJSON{Cuenta: o.perfil.Nombre, App: o.app.Nombre, ID: o.app.ID, Estado: o.app.Estado, Tareas: o.app.Tareas, Funciones: o.app.Funciones},
+			})
+		}
+		if len(encontrados) == 0 {
+			imprimirJSON(salida)
+			salirError(fmt.Errorf("no se encontro ninguna de las apps indicadas"))
+		}
+		if !*si {
+			imprimirJSON(salida)
+			return
+		}
+		ctx := context.Background()
+		for i, o := range encontrados {
+			cliente, err := cliente(ctx, o.perfil)
+			if err != nil {
+				salirError(err)
+			}
+			if _, err := cliente.DetenerApp(ctx, o.app.ID); err != nil {
+				cliente.Cerrar()
+				salirError(err)
+			}
+			cliente.Cerrar()
+			salida.Detenidas[i].Ejecutado = true
+		}
+		imprimirJSON(salida)
+		return
+	}
 	for _, o := range encontrados {
 		fmt.Printf("Cuenta %s: app %q (%s), estado %s, %d tareas en ejecucion.\n",
 			o.perfil.Nombre, o.app.Nombre, o.app.ID, o.app.Estado, o.app.Tareas)
@@ -288,8 +386,9 @@ func appsIniciar(args []string) {
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	si := fs.Bool("si", false, "confirmar el inicio")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]")
 		fmt.Fprintln(os.Stderr, "Sin --si solo muestra las apps que se iniciarian, sin tocar nada.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -308,6 +407,38 @@ func appsIniciar(args []string) {
 	}
 
 	encontrados, noEncontrados := localizarApps(lista, fs.Args())
+	if *enJSON {
+		salida := appsIniciadasJSON{Iniciadas: []appAccionJSON{}, NoEncontradas: noEncontrados}
+		for _, o := range encontrados {
+			salida.Iniciadas = append(salida.Iniciadas, appAccionJSON{
+				appJSON: appJSON{Cuenta: o.perfil.Nombre, App: o.app.Nombre, ID: o.app.ID, Estado: o.app.Estado, Tareas: o.app.Tareas, Funciones: o.app.Funciones},
+			})
+		}
+		if len(encontrados) == 0 {
+			imprimirJSON(salida)
+			salirError(fmt.Errorf("no se encontro ninguna de las apps indicadas"))
+		}
+		if !*si {
+			imprimirJSON(salida)
+			return
+		}
+		ctx := context.Background()
+		for i, o := range encontrados {
+			cliente, err := cliente(ctx, o.perfil)
+			if err != nil {
+				salirError(err)
+			}
+			_, url, err := cliente.IniciarApp(ctx, o.app.ID)
+			cliente.Cerrar()
+			if err != nil {
+				salirError(err)
+			}
+			salida.Iniciadas[i].Ejecutado = true
+			salida.Iniciadas[i].URL = url
+		}
+		imprimirJSON(salida)
+		return
+	}
 	for _, o := range encontrados {
 		fmt.Printf("Cuenta %s: app %q (%s), estado %s.\n",
 			o.perfil.Nombre, o.app.Nombre, o.app.ID, o.app.Estado)
@@ -422,8 +553,9 @@ func appsRegistros(args []string) {
 	funcion := fs.String("funcion", "", "funcion de la que leer los registros (por defecto: la primera de la app)")
 	limite := fs.Int("limite", 50, "maximo de lineas a mostrar")
 	horas := fs.Float64("horas", 1, "horas hacia atras desde las que leer registros")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--json]")
 		fmt.Fprintln(os.Stderr, "Registros de la funcion. Los registros de contenedores ya terminados pueden no estar disponibles.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -457,6 +589,14 @@ func appsRegistros(args []string) {
 	if err != nil {
 		salirError(err)
 	}
+	if *enJSON {
+		salida := registrosSalidaJSON{Cuenta: o.perfil.Nombre, App: app.Nombre, Funcion: nombreFuncion, Registros: []registroJSON{}}
+		for _, r := range registros {
+			salida.Registros = append(salida.Registros, registroJSON{Fecha: r.Fecha.Format(time.RFC3339), Fuente: r.Fuente, Mensaje: strings.TrimRight(r.Mensaje, "\n")})
+		}
+		imprimirJSON(salida)
+		return
+	}
 	fmt.Printf("Registros de %q, funcion %q (cuenta %s), ultimas %d lineas:\n", app.Nombre, nombreFuncion, o.perfil.Nombre, len(registros))
 	for _, r := range registros {
 		fmt.Printf("%s %-7s %s\n", r.Fecha.Format("2006-01-02 15:04:05"), r.Fuente, strings.TrimRight(r.Mensaje, "\n"))
@@ -474,8 +614,9 @@ func appsURL(args []string) {
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	copiar := fs.Bool("copiar", false, "copiar la URL al portapapeles")
 	abrir := fs.Bool("abrir", false, "abrir la URL en el navegador")
+	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir] [--json]")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 	if fs.NArg() != 1 {
@@ -493,6 +634,7 @@ func appsURL(args []string) {
 		salirError(err)
 	}
 	resultados := listarAppsTodas(lista, true)
+	salidas := []appURLJSON{}
 	for _, r := range resultados {
 		if r.Error != nil {
 			continue
@@ -506,29 +648,43 @@ func appsURL(args []string) {
 				salirError(fmt.Errorf("la app %q (cuenta %s) no tiene URL web", app.Nombre, r.Perfil.Nombre))
 			}
 			url := urls[0]
-			fmt.Printf("%s (cuenta %s, app %q)\n", url, r.Perfil.Nombre, app.Nombre)
-			if len(urls) > 1 {
-				for _, u := range urls[1:] {
-					fmt.Println(u)
-				}
-			}
+			s := appURLJSON{Cuenta: r.Perfil.Nombre, App: app.Nombre, ID: app.ID, URL: url, URLs: urls}
 			if *copiar {
 				cmd := exec.Command("clip")
 				cmd.Stdin = strings.NewReader(url)
 				if err := cmd.Run(); err != nil {
 					salirError(fmt.Errorf("no se pudo copiar al portapapeles: %w", err))
 				}
-				fmt.Println("URL copiada al portapapeles.")
+				s.Copiada = true
 			}
 			if *abrir {
 				cmd := exec.Command("cmd", "/c", "start", "", url)
 				if err := cmd.Run(); err != nil {
 					salirError(fmt.Errorf("no se pudo abrir el navegador: %w", err))
 				}
+				s.Abierta = true
+			}
+			if *enJSON {
+				salidas = append(salidas, s)
+				continue
+			}
+			fmt.Printf("%s (cuenta %s, app %q)\n", url, r.Perfil.Nombre, app.Nombre)
+			if len(urls) > 1 {
+				for _, u := range urls[1:] {
+					fmt.Println(u)
+				}
+			}
+			if s.Copiada {
+				fmt.Println("URL copiada al portapapeles.")
+			}
+			if s.Abierta {
 				fmt.Println("URL abierta en el navegador.")
 			}
 			return
 		}
+	}
+	if *enJSON {
+		imprimirJSON(salidas)
 	}
 	salirError(fmt.Errorf("no hay ninguna app con id o nombre %q", objetivo))
 }

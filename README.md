@@ -5,37 +5,79 @@ herramienta, 100% en Go. Consume la API de Modal directamente, sin llamar al
 CLI de Python, salvo el despliegue, que en v2 se delega al CLI de Python
 porque el SDK de Go no lo cubre.
 
-## Comandos (v0.3.0)
+## Comandos (v0.4.0)
 
 ```text
-modal-cuentas-go cuentas listar
-modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar]
-modal-cuentas-go cuentas activa <nombre>
-modal-cuentas-go cuentas sin-uso
-modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA]
-modal-cuentas-go cuentas limite --todas <monto> [--config RUTA]
-modal-cuentas-go cuentas limite [--config RUTA]
+modal-cuentas-go cuentas listar [--json]
+modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
+modal-cuentas-go cuentas activa <nombre> [--json]
+modal-cuentas-go cuentas sin-uso [--json]
+modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
+modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
+modal-cuentas-go cuentas limite [--config RUTA] [--json]
 modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]
 modal-cuentas-go precios [--actualizar] [--json]
 modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
 modal-cuentas-go credito historial [--dias N] [--local] [--json]
-modal-cuentas-go credito guardar
+modal-cuentas-go credito guardar [--json]
 modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
-modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url]
-modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si]
-modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si]
+modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url] [--json]
+modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]
-modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N]
-modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir]
-modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--cuentas A,B] [--gpu GPU] [--horas N] [--seco]
-modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N]
-modal-cuentas-go proyectos listar
-modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano]
+modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--json]
+modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir] [--json]
+modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50 [--cuenta NOMBRE] [--intervalo 60] [--hook RUTA] [--espera 30] [--espera-maxima 60]
+modal-cuentas-go apps guardia start --config RUTA [--primer-plano]
+modal-cuentas-go apps guardia estado --config RUTA
+modal-cuentas-go apps guardia detener --config RUTA
+modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--cuentas A,B] [--gpu GPU] [--horas N] [--seco] [--json]
+modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N] [--json]
+modal-cuentas-go proyectos listar [--json]
+modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
 modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 ```
 
 `apps detener`, `apps iniciar` y `proyectos desplegar` sin `--si` (o con
 `--seco`) solo muestran lo que harian, sin tocar nada.
+## Salida JSON
+
+Todos los comandos aceptan `--json` (también `credito historial` y
+`reporte --formato json`, que ya lo tenían). Con `--json`:
+
+- stdout lleva **solo JSON válido**, sin texto humano.
+- Los avisos y errores van a **stderr**.
+- Código de salida: **0** si todo fue bien, **1** si hubo un error,
+  **2** si el uso es incorrecto (falta un argumento o el subcomando no existe).
+- Si una cuenta falla (token inválido, sin conexión), su error aparece en
+  el campo `error` del objeto o en stderr, sin romper el JSON.
+
+Esquema por comando (campos fijos en español; los importes son dólares):
+
+- `cuentas listar --json`: `[{"cuenta": "...", "limite": 29, "origen": "global", "activa": true}]`. `origen` es `global` (usa `por_defecto`) o `especifico`.
+- `cuentas agregar --json`: `{"cuenta": "...", "archivo": "..."}`. La cuenta se guarda en `cuentas.toml` junto al ejecutable.
+- `cuentas activa --json`: `{"cuenta": "...", "activa": true, "archivo": "..."}`.
+- `cuentas sin-uso --json`: `[{"cuenta": "...", "gastado": 0, "libre": 30, "estado": "sin uso (gasto cero)"}]`. `estado` es `sin uso (gasto cero)` o `credito intacto`; si la cuenta dio error, solo lleva `cuenta` y `error`.
+- `cuentas limite --json`: `{"por_defecto": 29, "limites": [{"cuenta": "...", "limite": 10, "origen": "especifico"}]}`.
+- `cuentas limite <cuenta> <monto> --json`: `{"cuenta": "...", "limite": 10, "archivo": "..."}`. Con `--todas`: `{"todas": true, "limite": 29, "cuentas": 8, "archivo": "..."}`.
+- `credito --json`: `[{"cuenta": "...", "gastado": 3.53, "libre": 26.47, "usable": 25.47, "limite": 29}]`.
+- `credito --json --total`: `{"cuentas": [...], "totales": {"gastado": ..., "libre": ..., "usable": ...}, "proyecciones_horas": [{"gpu": "L4", "horas": 126.3, "tarifa_por_hora": 1.12}]}`.
+- `credito historial --json`: `[{"fecha": "2026-11-29", "costo": 1.23}]` (gasto por día, todas las cuentas sumadas). Con `--local`: instantáneas guardadas `[{"fecha": "...", "cuenta": "...", "gastado": ..., "libre": ..., "presupuesto": 30}]`.
+- `credito guardar --json`: `{"guardadas": 2, "archivo": "..."}`.
+- `precios --json`: `[{"gpu": "L4", "gpu_por_hora": 0.8, "total_por_hora": 1.12, "gpu_por_segundo": 0.000222}]`.
+- `horas L4 --json`: `[{"cuenta": "...", "gastado": 3.53, "limite": 29, "usable": 25.47, "horas": 22.7}]`.
+- `apps listar --json` y `apps buscar --json`: `[{"cuenta": "...", "app": "...", "id": "...", "estado": "...", "tareas": 0, "urls": [...], "funciones": [...]}]`.
+- `apps detener --json`: `{"detenidas": [{"cuenta": "...", "app": "...", "id": "...", "estado": "...", "tareas": 0, "ejecutado": true}], "no_encontradas": ["..."]}`. Sin `--si` solo muestra lo que detendría (`ejecutado: false`).
+- `apps iniciar --json`: igual, con `iniciadas`, y cada item con `url` cuando se inició.
+- `apps metricas --json`: las métricas de la app en la ventana pedida (llamadas, contenedores, peticiones por función y servidor).
+- `apps registros --json`: `{"cuenta": "...", "app": "...", "funcion": "serve", "registros": [{"fecha": "2026-11-29T10:00:00Z", "fuente": "...", "mensaje": "..."}]}`.
+- `apps url --json`: `[{"cuenta": "...", "app": "...", "id": "...", "url": "...", "urls": [...], "copiada": false, "abierta": false}]`.
+- `proyectos listar --json`: `[{"fecha": "...", "proyecto": "...", "archivo": "...", "cuenta": "...", "app": "...", "url": "..."}]`.
+- `proyectos estimar --json`: `{"archivo": "...", "app": "...", "gpu": "L4", "tarifa_por_hora": 1.12, "horas": 1, "costo_estimado": 1.12, "alcanza": true}` (con `--cuenta` agrega `cuenta` y `libre`; si no alcanza, `alcanza: false` y salida 1).
+- `proyectos desplegar --json`: `[{"cuenta": "...", "app": "...", "archivo": "...", "gpu": "L4", "costo_estimado": 1.12, "desplegado": true, "url": "...", "salida": "..."}]`. Con `--seco`: `desplegado: false, "seco": true`.
+- `proyectos volumenes --json`: `[{"cuenta": "...", "volumen": "...", "id": "...", "creado": "...", "tamano": "16.2 GB", "tamano_bytes": 17400000000, "archivos": 120, "parcial": false}]` (`tamano` solo con `--con-tamano`).
+- `reporte --formato json`: el informe completo (crédito, apps y despliegues) en JSON; `--formato csv` lo da en CSV.
+
 
 ## Credito: totales, usable y proyeccion
 
@@ -140,6 +182,92 @@ muestra los registros de una funcion (por defecto el servidor `serve`).
 `apps url` muestra la URL, `--copiar` la deja en el portapapeles y
 `--abrir` la abre en el navegador.
 
+## Guardia de apagado (apps guardia)
+
+La guardia vigila una app y la detiene sola cuando el crédito libre de su
+cuenta baja de un umbral, para que quede algo guardado y se pueda sacar
+después a mano. Nunca vuelve a prender la app.
+
+```text
+modal-cuentas-go apps guardia crear --app mi-app --libre-minimo 0.50
+modal-cuentas-go apps guardia crear --app mi-app --libre-minimo 0.50 --cuenta cuenta-ejemplo --hook avisar.bat --espera 30 --espera-maxima 60 --salida guardia-mi-app.json
+modal-cuentas-go apps guardia start --config guardia-mi-app.json
+modal-cuentas-go apps guardia start --config guardia-mi-app.json --primer-plano
+modal-cuentas-go apps guardia estado --config guardia-mi-app.json
+modal-cuentas-go apps guardia detener --config guardia-mi-app.json
+```
+
+`crear` genera un JSON de configuración (por defecto
+`guardia-<app>.json` en el directorio actual):
+
+```json
+{
+  "app": "mi-app",
+  "cuenta": "cuenta-ejemplo",
+  "libre_minimo": 0.5,
+  "intervalo_segundos": 60,
+  "hook": "avisar.bat",
+  "espera_segundos": 30,
+  "espera_maxima_segundos": 60,
+  "hook_timeout_segundos": 120,
+  "abortar_si_hook_falla": false
+}
+```
+
+- `--app` es el nombre o id de la app; `--cuenta` es opcional (si no se
+  pasa, se busca la app en todas las cuentas y debe aparecer en una sola).
+- `--libre-minimo` es el crédito libre en dólares al que se apaga
+  (ej. `0.50`). `--intervalo` son los segundos entre consultas de
+  crédito (por defecto 60, mínimo 5).
+- `--hook` es un script que se ejecuta antes de apagar, para avisar a la
+  app y darle tiempo a guardar. Recibe el contexto en variables de
+  entorno: `MODAL_CUENTAS_APP_ID`, `MODAL_CUENTAS_APP_URL`,
+  `MODAL_CUENTAS_CUENTA`, `MODAL_CUENTAS_CREDITO_LIBRE`,
+  `MODAL_CUENTAS_UMBRAL`. Por defecto el hook tiene 120 s
+  (`--hook-timeout`); si falla o expira, se registra el error y se apaga
+  de todos modos, salvo `--abortar-si-hook-falla` (entonces se reintenta
+  en el siguiente intervalo).
+- `--espera` son los segundos de gracia tras avisar (por defecto 30);
+  `--espera-maxima` es el tiempo máximo desde la señal hasta detener en
+  seco por la API (por defecto 60). Si la app se detiene sola durante la
+  espera, la guardia no hace nada más.
+
+Ejemplo de hook `.bat` que avisa a la app por HTTP antes del apagado
+(ajusta la ruta al endpoint que tu app exponga):
+
+```bat
+@echo off
+curl -s -X POST "%MODAL_CUENTAS_APP_URL%/api/apagar" -H "Content-Type: application/json" -d "{""umbral"": %MODAL_CUENTAS_UMBRAL%, ""libre"": %MODAL_CUENTAS_CREDITO_LIBRE%}"
+```
+
+`start` lanza la guardia en fondo (proceso separado) y guarda el estado
+junto a la config (`<base>.estado.json` y `<base>.log`); `--primer-plano`
+la corre en la terminal para depurar. `estado` dice si corre, qué app
+vigila, el último crédito libre leído y si ya disparó. `detener` para
+la guardia sin tocar la app. `estado` y `detener` aceptan `--json`;
+`start` acepta `--config-cuentas` para indicar el archivo de cuentas.
+
+Casos borde (criterio seguro):
+
+- Si al arrancar el crédito ya está por debajo del umbral, la guardia
+  avisa y sale **sin apagar**: no mata una app que se prendió a propósito
+  para sacar cosas con ese crédito.
+- Si la app ya está detenida al arrancar, avisa y sale.
+- Si la consulta de crédito falla, reintenta 3 veces y sigue vigilando
+  sin apagar: un error de lectura nunca apaga la app.
+
+Limitaciones:
+
+- La guardia **no sobrevive a reinicios**: si la PC se apaga, la guardia
+  muere y hay que volver a lanzarla con `apps guardia start`. Quien la
+  instale puede encargarse de la persistencia con su propio `.service`,
+  systemd o Task Scheduler según el sistema; este CLI no crea servicios
+  ni tareas programadas.
+- En Windows, si el hook lanza procesos hijos (ej. `ping` dentro de un
+  `.bat`), al expirar el timeout se mata el hook pero los nietos pueden
+  quedar corriendo unos segundos; la guardia no espera por ellos.
+
+
 ## Proyectos y despliegues
 
 `proyectos estimar` calcula el costo de correr el proyecto antes de
@@ -186,11 +314,12 @@ repositorio ni se escriben en los registros. `cuentas.toml`,
 
 ```text
 main.go                  punto de entrada y ayuda
-cmd/                     comandos (cuentas, credito, apps, proyectos, reporte)
+cmd/                     comandos (cuentas, credito, apps, proyectos, reporte, guardia)
 internal/cuentas/        perfiles y configuracion portable (TOML)
 internal/modalapi/       cliente de la API de Modal
 internal/costos/         tarifas por GPU, usable con tope y estimaciones
 internal/estado/         estado local portable (historial y despliegues)
+internal/guardia/        guardia de apagado (config, estado, bucle y hook)
 ```
 
 La separacion esta pensada para reutilizarse como base multi-cuenta para
