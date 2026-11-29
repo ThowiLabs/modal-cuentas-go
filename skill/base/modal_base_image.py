@@ -7,7 +7,8 @@ Que incluye:
   snapshots con link() (por ejemplo neo-tts/Piper) fallan con EPERM.
   Este shim LD_PRELOAD intercepta link()/linkat() y copia el archivo
   cuando el filesystem rechaza el hard link. Ver link_shim.c.
-- Presets de GPU y CPU con precios (verificados en nov 2026).
+- Presets de GPU y CPU (sin precios: cambian, consúltalos en vivo en
+  modal.com/pricing antes de presupuestar).
 - Reglas de puertos y proxy nginx (ver APP_PORT/PROXY_PORT y
   run_web_server()): Modal no lee el puerto de tu app, hay que
   declararlo en @modal.web_server(port=...); si tu app solo escucha
@@ -56,40 +57,28 @@ LINK2COPY_SRC = "/usr/local/src/link_shim.c"
 APP_PORT = 8897  # puerto interno de la app (127.0.0.1)
 PROXY_PORT = 8080  # puerto que ve Modal (nginx en 0.0.0.0:8080)
 
-# Presets de GPU: nombre -> GPU de Modal, VRAM (GB) y $/h SOLO la GPU.
-# Precios de modal.com/pricing, verificados en nov 2026. El total por
-# hora suma CPU + RAM (ver CPU_PRESETS y costo_total_hora()).
+# Presets de GPU: nombre -> GPU de Modal y VRAM (GB).
+# Sin precios: cambian, consúltalos en vivo en modal.com/pricing.
 GPU_PRESETS = {
-    "T4": {"gpu": "T4", "vram_gb": 16, "usd_hora": 0.59},
-    "L4": {"gpu": "L4", "vram_gb": 24, "usd_hora": 0.80},
-    "A10": {"gpu": "A10", "vram_gb": 24, "usd_hora": 1.10},
-    "L40S": {"gpu": "L40S", "vram_gb": 48, "usd_hora": 1.95},
-    "A100-40GB": {"gpu": "A100-40GB", "vram_gb": 40, "usd_hora": 2.10},
-    "A100-80GB": {"gpu": "A100-80GB", "vram_gb": 80, "usd_hora": 2.50},
-    "H100": {"gpu": "H100", "vram_gb": 80, "usd_hora": 3.95},
+    "T4": {"gpu": "T4", "vram_gb": 16},
+    "L4": {"gpu": "L4", "vram_gb": 24},
+    "A10": {"gpu": "A10", "vram_gb": 24},
+    "L40S": {"gpu": "L40S", "vram_gb": 48},
+    "A100-40GB": {"gpu": "A100-40GB", "vram_gb": 40},
+    "A100-80GB": {"gpu": "A100-80GB", "vram_gb": 80},
+    "H100": {"gpu": "H100", "vram_gb": 80},
 }
 
-# Presets de CPU: nombre -> vCPUs, RAM (MiB) y $/h aprox.
-# Referencia verificada: 4 CPU + 16 GiB = $0.32/h (de los totales de
-# Neo-TTS/Qwen en Modal). El resto se calcula proporcional a eso.
+# Presets de CPU: nombre -> vCPUs y RAM (MiB).
 CPU_PRESETS = {
-    "cpu-1": {"cpu": 1, "memory": 2048, "usd_hora": 0.07},
-    "cpu-2": {"cpu": 2, "memory": 4096, "usd_hora": 0.13},
-    "cpu-4": {"cpu": 4, "memory": 8192, "usd_hora": 0.26},
-    "cpu-4-16": {"cpu": 4, "memory": 16384, "usd_hora": 0.32},
-    "cpu-8": {"cpu": 8, "memory": 32768, "usd_hora": 0.64},
+    "cpu-1": {"cpu": 1, "memory": 2048},
+    "cpu-2": {"cpu": 2, "memory": 4096},
+    "cpu-4": {"cpu": 4, "memory": 8192},
+    "cpu-4-16": {"cpu": 4, "memory": 16384},
+    "cpu-8": {"cpu": 8, "memory": 32768},
 }
 
 DEFAULT_CPU_PRESET = "cpu-4-16"
-
-
-def costo_total_hora(gpu_preset: str | None = None,
-                     cpu_preset: str = DEFAULT_CPU_PRESET) -> float:
-    """Costo total aprox. en $/h (GPU + CPU + RAM) para un preset."""
-    total = CPU_PRESETS[cpu_preset]["usd_hora"]
-    if gpu_preset is not None:
-        total += GPU_PRESETS[gpu_preset]["usd_hora"]
-    return round(total, 2)
 
 
 def base_image(python_version: str = "3.12",

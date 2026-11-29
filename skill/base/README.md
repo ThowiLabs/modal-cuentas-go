@@ -43,7 +43,7 @@ producción en Modal (deploy del 2026-11-24, GPU T4).
 ## Archivos
 
 - `modal_base_image.py`: la librería. Define `base_image()`,
-  `GPU_PRESETS`, `CPU_PRESETS` y `costo_total_hora()`.
+  `GPU_PRESETS` y `CPU_PRESETS` (sin precios).
 - `link_shim.c`: el código C del fix (se compila dentro de la imagen).
 - `ejemplo.py`: app de ejemplo con una función CPU, una GPU y la
   prueba del fix.
