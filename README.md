@@ -15,6 +15,7 @@ modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
 modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
 modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--json]
 modal-cuentas-go cuentas terminal [--cuenta NOMBRE] [--carpeta RUTA] [--json]
+modal-cuentas-go cuentas sincronizar [--origen RUTA] [--json]
 modal-cuentas-go cuentas sin-uso [--json]
 modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
 modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
@@ -27,6 +28,7 @@ modal-cuentas-go credito guardar [--json]
 modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
 modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url] [--json]
 modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go apps eliminar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]
 modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--json]
@@ -45,7 +47,8 @@ modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [-
 
 `apps detener`, `apps iniciar` y `proyectos desplegar` sin `--si` (o con
 `--seco`) solo muestran lo que harian, sin tocar nada. Igual
-`cuentas eliminar` sin `--si` solo muestra lo que borraria.
+`cuentas eliminar` sin `--si` solo muestra lo que borraria, y
+`apps eliminar` sin `--si` solo muestra lo que eliminaria.
 
 ## Cuentas: eliminar y renombrar
 
@@ -62,6 +65,11 @@ copia de seguridad (`cuentas.toml.bak`). Renombrar también renombra
 su límite propio en `[limites]` si lo tiene. Borrar solo quita la
 credencial de esta PC: para revocar el token en el servidor hay que
 borrarlo en el dashboard de Modal (Settings > API Tokens).
+
+`cuentas sincronizar` copia las cuentas de este PC (`~/.modal.toml` o
+`MODAL_CONFIG_PATH`) al archivo portable junto al ejecutable, para que
+el modo portable vea las mismas cuentas sin agregarlas una por una
+(port de `sync_local_accounts` de modal-cuentas, Python).
 
 ## Cuentas: verificar
 
@@ -125,6 +133,7 @@ Esquema por comando (campos fijos en español; los importes son dólares):
 - `horas L4 --json`: `[{"cuenta": "...", "gastado": 3.53, "limite": 29, "usable": 25.47, "horas": 22.7}]`.
 - `apps listar --json` y `apps buscar --json`: `[{"cuenta": "...", "app": "...", "id": "...", "estado": "...", "tareas": 0, "urls": [...], "funciones": [...]}]`.
 - `apps detener --json`: `{"detenidas": [{"cuenta": "...", "app": "...", "id": "...", "estado": "...", "tareas": 0, "ejecutado": true}], "no_encontradas": ["..."]}`. Sin `--si` solo muestra lo que detendría (`ejecutado: false`).
+- `apps eliminar --json`: igual, con `eliminadas`. Eliminar detiene la app de forma permanente (no hay `app delete` en la API); el borrado total es en el dashboard de Modal.
 - `apps iniciar --json`: igual, con `iniciadas`, y cada item con `url` cuando se inició.
 - `apps metricas --json`: las métricas de la app en la ventana pedida (llamadas, contenedores, peticiones por función y servidor).
 - `apps registros --json`: `{"cuenta": "...", "app": "...", "funcion": "serve", "registros": [{"fecha": "2026-11-29T10:00:00Z", "fuente": "...", "mensaje": "..."}]}`.

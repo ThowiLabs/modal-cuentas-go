@@ -76,7 +76,7 @@ type appURLJSON struct {
 // metricas, registros, url y guardia.
 func Apps(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps <listar|buscar|detener|iniciar|metricas|registros|url|guardia>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps <listar|buscar|detener|eliminar|iniciar|metricas|registros|url|guardia>")
 		os.Exit(2)
 	}
 	switch args[0] {
@@ -86,6 +86,8 @@ func Apps(args []string) {
 		appsBuscar(args[1:])
 	case "detener":
 		appsDetener(args[1:])
+	case "eliminar":
+		appsEliminar(args[1:])
 	case "iniciar":
 		appsIniciar(args[1:])
 	case "metricas":
@@ -290,18 +292,54 @@ func localizarApps(lista []cuentas.Perfil, objetivos []string) (encontrados []ob
 	return encontrados, noEncontrados
 }
 
+// appsEliminadasJSON es la salida de `apps eliminar --json`.
+type appsEliminadasJSON struct {
+	Eliminadas    []appAccionJSON `json:"eliminadas"`
+	NoEncontradas []string        `json:"no_encontradas,omitempty"`
+}
+
+// appsEliminar elimina una o varias apps por id (o nombre). En Modal
+// no hay borrado por API: es detenerlas de forma permanente, igual
+// que delete_app en Python (alias de stop_app). Sin --si solo muestra
+// lo que haria; con --si las elimina de verdad.
+func appsEliminar(args []string) {
+	appsDetenerOEliminar(args, true)
+}
+
 // appsDetener detiene una o varias apps por id (o nombre). Sin --si solo
 // muestra lo que haria; con --si las detiene de verdad, tras listarlas
 // todas juntas para confirmar una sola vez.
 func appsDetener(args []string) {
-	fs := flag.NewFlagSet("apps detener", flag.ExitOnError)
+	appsDetenerOEliminar(args, false)
+}
+
+// appsDetenerOEliminar es el cuerpo comun de apps detener y apps
+// eliminar: solo cambia el verbo y, al eliminar, la accion es
+// permanente (EliminarApp en vez de DetenerApp).
+func appsDetenerOEliminar(args []string, eliminar bool) {
+	verbo := "detener"
+	verboPasado := "detenida"
+	verboFuturo := "detendrían"
+	verboHecho := "detuvo"
+	confirmacion := "la detención"
+	if eliminar {
+		verbo = "eliminar"
+		verboPasado = "eliminada"
+		verboFuturo = "eliminarían"
+		verboHecho = "eliminó"
+		confirmacion = "la eliminación"
+	}
+	fs := flag.NewFlagSet("apps "+verbo, flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
-	si := fs.Bool("si", false, "confirmar la detencion")
+	si := fs.Bool("si", false, "confirmar "+confirmacion)
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]")
-		fmt.Fprintln(os.Stderr, "Sin --si solo muestra las apps que se detendrian, sin tocar nada.")
+		fmt.Fprintf(os.Stderr, "uso: modal-cuentas-go apps %s <id|nombre>... [--cuenta NOMBRE] [--si] [--json]\n", verbo)
+		fmt.Fprintf(os.Stderr, "Sin --si solo muestra las apps que se %s, sin tocar nada.\n", verboFuturo)
+		if eliminar {
+			fmt.Fprintln(os.Stderr, "Eliminar detiene la app de forma permanente: el CLI no tiene `app delete` y el borrado total es en el dashboard de Modal.")
+		}
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 	if fs.NArg() < 1 {
@@ -319,35 +357,54 @@ func appsDetener(args []string) {
 	}
 
 	encontrados, noEncontrados := localizarApps(lista, fs.Args())
+	accion := func(ctx context.Context, o objetivoApp) error {
+		cliente, err := cliente(ctx, o.perfil)
+		if err != nil {
+			return err
+		}
+		defer cliente.Cerrar()
+		if eliminar {
+			_, err = cliente.EliminarApp(ctx, o.app.ID)
+		} else {
+			_, err = cliente.DetenerApp(ctx, o.app.ID)
+		}
+		return err
+	}
 	if *enJSON {
-		salida := appsDetenidasJSON{Detenidas: []appAccionJSON{}, NoEncontradas: noEncontrados}
+		items := []appAccionJSON{}
 		for _, o := range encontrados {
-			salida.Detenidas = append(salida.Detenidas, appAccionJSON{
+			items = append(items, appAccionJSON{
 				appJSON: appJSON{Cuenta: o.perfil.Nombre, App: o.app.Nombre, ID: o.app.ID, Estado: o.app.Estado, Tareas: o.app.Tareas, Funciones: o.app.Funciones},
 			})
 		}
 		if len(encontrados) == 0 {
-			imprimirJSON(salida)
+			if eliminar {
+				imprimirJSON(appsEliminadasJSON{Eliminadas: items, NoEncontradas: noEncontrados})
+			} else {
+				imprimirJSON(appsDetenidasJSON{Detenidas: items, NoEncontradas: noEncontrados})
+			}
 			salirError(fmt.Errorf("no se encontro ninguna de las apps indicadas"))
 		}
 		if !*si {
-			imprimirJSON(salida)
+			if eliminar {
+				imprimirJSON(appsEliminadasJSON{Eliminadas: items, NoEncontradas: noEncontrados})
+			} else {
+				imprimirJSON(appsDetenidasJSON{Detenidas: items, NoEncontradas: noEncontrados})
+			}
 			return
 		}
 		ctx := context.Background()
 		for i, o := range encontrados {
-			cliente, err := cliente(ctx, o.perfil)
-			if err != nil {
+			if err := accion(ctx, o); err != nil {
 				salirError(err)
 			}
-			if _, err := cliente.DetenerApp(ctx, o.app.ID); err != nil {
-				cliente.Cerrar()
-				salirError(err)
-			}
-			cliente.Cerrar()
-			salida.Detenidas[i].Ejecutado = true
+			items[i].Ejecutado = true
 		}
-		imprimirJSON(salida)
+		if eliminar {
+			imprimirJSON(appsEliminadasJSON{Eliminadas: items, NoEncontradas: noEncontrados})
+		} else {
+			imprimirJSON(appsDetenidasJSON{Detenidas: items, NoEncontradas: noEncontrados})
+		}
 		return
 	}
 	for _, o := range encontrados {
@@ -361,21 +418,15 @@ func appsDetener(args []string) {
 		salirError(fmt.Errorf("no se encontro ninguna de las apps indicadas"))
 	}
 	if !*si {
-		fmt.Println("No se detuvo nada. Anade --si para detenerlas de verdad.")
+		fmt.Printf("No se %s nada. Anade --si para %s de verdad.\n", verboHecho, verbo)
 		return
 	}
 	ctx := context.Background()
 	for _, o := range encontrados {
-		cliente, err := cliente(ctx, o.perfil)
-		if err != nil {
+		if err := accion(ctx, o); err != nil {
 			salirError(err)
 		}
-		if _, err := cliente.DetenerApp(ctx, o.app.ID); err != nil {
-			cliente.Cerrar()
-			salirError(err)
-		}
-		cliente.Cerrar()
-		fmt.Printf("App %q detenida (cuenta %s).\n", o.app.Nombre, o.perfil.Nombre)
+		fmt.Printf("App %q %s (cuenta %s).\n", o.app.Nombre, verboPasado, o.perfil.Nombre)
 	}
 }
 

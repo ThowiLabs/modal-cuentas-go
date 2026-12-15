@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/terminal"
@@ -127,6 +128,8 @@ func Cuentas(args []string) {
 		cuentasVerificar(args[1:])
 	case "terminal":
 		cuentasTerminal(args[1:])
+	case "sincronizar":
+		cuentasSincronizar(args[1:])
 	case "eliminar":
 		cuentasEliminar(args[1:])
 	case "renombrar":
@@ -451,6 +454,43 @@ func cuentasTerminal(args []string) {
 		return
 	}
 	fmt.Printf("Terminal abierta para la cuenta %q (PID %d).\n", nombre, proc.Pid)
+}
+
+// cuentaSincronizadaJSON es la salida de `cuentas sincronizar --json`.
+type cuentaSincronizadaJSON struct {
+	Cuentas []string `json:"cuentas"`
+	Archivo string   `json:"archivo"`
+}
+
+// cuentasSincronizar copia las cuentas de este PC (~/.modal.toml o
+// MODAL_CONFIG_PATH) al archivo portable junto al ejecutable. Port de
+// sync_local_accounts de modal-cuentas (Python).
+func cuentasSincronizar(args []string) {
+	fs := flag.NewFlagSet("cuentas sincronizar", flag.ExitOnError)
+	origen := fs.String("origen", "", "archivo de cuentas a copiar (por defecto: MODAL_CONFIG_PATH o ~/.modal.toml)")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas sincronizar [--origen RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "Copia las cuentas de este PC al archivo portable junto al ejecutable.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	nombres, err := cuentas.Sincronizar(*origen, "")
+	if err != nil {
+		salirError(err)
+	}
+	ruta, err := cuentas.RutaLocal()
+	if err != nil {
+		salirError(err)
+	}
+	if *enJSON {
+		imprimirJSON(cuentaSincronizadaJSON{Cuentas: nombres, Archivo: ruta})
+		return
+	}
+	if len(nombres) == 0 {
+		fmt.Println("No hay cuentas que copiar (el archivo de origen no existe o no tiene perfiles).")
+		return
+	}
+	fmt.Printf("Cuentas sincronizadas en %s (%d): %s\n", ruta, len(nombres), strings.Join(nombres, ", "))
 }
 
 func cuentasSinUso(args []string) {

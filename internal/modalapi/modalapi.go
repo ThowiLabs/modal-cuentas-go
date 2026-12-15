@@ -320,7 +320,14 @@ func (c *Cliente) DetenerApp(ctx context.Context, idONombre string) (App, error)
 	return app, nil
 }
 
-// IniciarApp vuelve a desplegar la version detenida de una app (rollover).
+// EliminarApp elimina una app: en Modal no hay borrado por API, asi
+// que es detenerla de forma permanente, igual que delete_app en
+// Python (alias de stop_app). La app deja de aparecer en la lista
+// cuando Modal la retira; el borrado total es en el dashboard.
+func (c *Cliente) EliminarApp(ctx context.Context, idONombre string) (App, error) {
+	return c.DetenerApp(ctx, idONombre)
+}
+
 // El SDK de Go no tiene rollover, asi que se llama al RPC AppRollover
 // directamente. Devuelve la URL de la app tras el rollover.
 func (c *Cliente) IniciarApp(ctx context.Context, idONombre string) (App, string, error) {

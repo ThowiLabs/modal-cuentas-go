@@ -163,7 +163,73 @@ func MascararToken(tokenID string) string {
 	return tokenID[:3] + "..." + tokenID[len(tokenID)-4:]
 }
 
-// Agregar escribe (o actualiza) un perfil en cuentas.toml junto al
+// Sincronizar copia las cuentas de este PC al archivo portable junto
+// al ejecutable, para que el modo portable vea las mismas cuentas sin
+// agregarlas una por una. Port de sync_local_accounts de modal-cuentas
+// (Python). origen es el archivo de cuentas del PC (por defecto
+// MODAL_CONFIG_PATH o ~/.modal.toml) y destino el archivo portable
+// (por defecto cuentas.toml junto al ejecutable). Devuelve los nombres
+// de los perfiles copiados. Si origen y destino son el mismo archivo
+// no copia nada y devuelve sus perfiles. Si el origen no existe
+// devuelve una lista vacia sin error.
+func Sincronizar(origen, destino string) ([]string, error) {
+	if origen == "" {
+		if env := os.Getenv("MODAL_CONFIG_PATH"); env != "" {
+			origen = env
+		} else {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, fmt.Errorf("no se pudo localizar el directorio del usuario: %w", err)
+			}
+			origen = filepath.Join(home, ".modal.toml")
+		}
+	}
+	if destino == "" {
+		local, err := RutaLocal()
+		if err != nil {
+			return nil, err
+		}
+		destino = local
+	}
+	if _, err := os.Stat(origen); err != nil {
+		return []string{}, nil
+	}
+	absOrigen, _ := filepath.Abs(origen)
+	absDestino, _ := filepath.Abs(destino)
+	if absOrigen == absDestino {
+		perfiles, _, err := Cargar(origen)
+		if err != nil {
+			return nil, err
+		}
+		return nombres(perfiles), nil
+	}
+	datos, err := os.ReadFile(origen)
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo leer %s: %w", origen, err)
+	}
+	if err := os.MkdirAll(filepath.Dir(destino), 0755); err != nil {
+		return nil, fmt.Errorf("no se pudo crear %s: %w", filepath.Dir(destino), err)
+	}
+	if err := os.WriteFile(destino, datos, 0600); err != nil {
+		return nil, fmt.Errorf("no se pudo escribir %s: %w", destino, err)
+	}
+	perfiles, _, err := Cargar(destino)
+	if err != nil {
+		return nil, err
+	}
+	return nombres(perfiles), nil
+}
+
+// nombres devuelve los nombres de los perfiles, ordenados.
+func nombres(perfiles []Perfil) []string {
+	salida := make([]string, 0, len(perfiles))
+	for _, p := range perfiles {
+		salida = append(salida, p.Nombre)
+	}
+	sort.Strings(salida)
+	return salida
+}
+
 // ejecutable. No toca ningun otro archivo de cuentas. Si el perfil ya
 // existe y no se pasa forzar, devuelve un error.
 func Agregar(nombre, tokenID, tokenSecret string, activo, forzar bool) (string, error) {

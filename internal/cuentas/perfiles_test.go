@@ -147,3 +147,36 @@ func TestMascararToken(t *testing.T) {
 		}
 	}
 }
+
+func TestSincronizar(t *testing.T) {
+	dir := t.TempDir()
+	origen := filepath.Join(dir, "origen.toml")
+	destino := filepath.Join(dir, "sub", "cuentas.toml")
+	if err := os.WriteFile(origen, []byte(tomlPerfiles), 0600); err != nil {
+		t.Fatal(err)
+	}
+	nombres, err := Sincronizar(origen, destino)
+	if err != nil {
+		t.Fatalf("Sincronizar: %v", err)
+	}
+	if len(nombres) != 2 || nombres[0] != "otra" || nombres[1] != "vieja" {
+		t.Errorf("nombres = %v", nombres)
+	}
+	datos, err := os.ReadFile(destino)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(datos) != tomlPerfiles {
+		t.Errorf("el destino no es copia del origen")
+	}
+	// Mismo archivo: no copia, devuelve los perfiles.
+	nombres, err = Sincronizar(origen, origen)
+	if err != nil || len(nombres) != 2 {
+		t.Errorf("mismo archivo: nombres = %v, err = %v", nombres, err)
+	}
+	// Origen inexistente: lista vacia sin error.
+	nombres, err = Sincronizar(filepath.Join(dir, "no-existe.toml"), destino)
+	if err != nil || len(nombres) != 0 {
+		t.Errorf("origen inexistente: nombres = %v, err = %v", nombres, err)
+	}
+}
