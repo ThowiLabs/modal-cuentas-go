@@ -180,3 +180,35 @@ func TestSincronizar(t *testing.T) {
 		t.Errorf("origen inexistente: nombres = %v, err = %v", nombres, err)
 	}
 }
+
+func TestSanitizarNombrePerfil(t *testing.T) {
+	casos := map[string]string{
+		"Mi Workspace": "Mi-Workspace",
+		"  a b/c  ":    "a-b-c",
+		"cuenta-1_x":   "cuenta-1_x",
+		"---nombre---": "nombre",
+		"":             "",
+	}
+	for entrada, esperado := range casos {
+		if got := SanitizarNombrePerfil(entrada); got != esperado {
+			t.Errorf("SanitizarNombrePerfil(%q) = %q, quiero %q", entrada, got, esperado)
+		}
+	}
+}
+
+func TestGuardarPerfilEn(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "cuentas.toml")
+	if err := GuardarPerfilEn(ruta, "nueva", "ak-1", "s1", true, false); err != nil {
+		t.Fatalf("GuardarPerfilEn: %v", err)
+	}
+	if err := GuardarPerfilEn(ruta, "nueva", "ak-2", "s2", false, false); err == nil {
+		t.Error("sobrescribir sin --forzar deberia dar error")
+	}
+	if err := GuardarPerfilEn(ruta, "nueva", "ak-2", "s2", false, true); err != nil {
+		t.Fatalf("GuardarPerfilEn con forzar: %v", err)
+	}
+	perfiles, _, err := Cargar(ruta)
+	if err != nil || len(perfiles) != 1 || perfiles[0].TokenID != "ak-2" {
+		t.Errorf("perfiles = %v, err = %v", perfiles, err)
+	}
+}

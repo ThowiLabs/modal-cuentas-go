@@ -237,28 +237,55 @@ func Agregar(nombre, tokenID, tokenSecret string, activo, forzar bool) (string, 
 	if err != nil {
 		return "", err
 	}
+	if err := GuardarPerfilEn(ruta, nombre, tokenID, tokenSecret, activo, forzar); err != nil {
+		return "", err
+	}
+	return ruta, nil
+}
+
+// SanitizarNombrePerfil deja un nombre valido para perfil, como
+// _sanitize_profile_name en Python: lo que no sea letra, numero,
+// guion o guion bajo se cambia por "-", y se quitan los "-" y "_"
+// de los extremos.
+func SanitizarNombrePerfil(nombre string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(nombre) {
+		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteRune('-')
+		}
+	}
+	return strings.Trim(b.String(), "-_")
+}
+
+// GuardarPerfilEn escribe (o actualiza) un perfil en el archivo de
+// cuentas `ruta`. Si el perfil ya existe y no se pasa forzar, devuelve
+// un error. Solo toca ese archivo; los tokens quedan en el.
+func GuardarPerfilEn(ruta, nombre, tokenID, tokenSecret string, activo, forzar bool) error {
 	crudo := map[string]any{}
 	if datos, err := os.ReadFile(ruta); err == nil {
 		if err := toml.Unmarshal(datos, &crudo); err != nil {
-			return "", fmt.Errorf("cuentas.toml existe pero no es TOML valido: %w", err)
+			return fmt.Errorf("%s existe pero no es TOML valido: %w", ruta, err)
 		}
 	}
 	if _, existe := crudo[nombre]; existe && !forzar {
-		return "", fmt.Errorf("la cuenta %q ya existe; usa --forzar para sobrescribirla", nombre)
+		return fmt.Errorf("la cuenta %q ya existe; usa --forzar para sobrescribirla", nombre)
 	}
-	crudo[nombre] = map[string]any{
+	tabla := map[string]any{
 		"token_id":     tokenID,
 		"token_secret": tokenSecret,
 	}
 	if activo {
-		crudo[nombre].(map[string]any)["active"] = true
+		tabla["active"] = true
 	}
+	crudo[nombre] = tabla
 	salida, err := toml.Marshal(crudo)
 	if err != nil {
-		return "", fmt.Errorf("no se pudo generar cuentas.toml: %w", err)
+		return fmt.Errorf("no se pudo generar %s: %w", ruta, err)
 	}
 	if err := os.WriteFile(ruta, salida, 0600); err != nil {
-		return "", fmt.Errorf("no se pudo escribir %s: %w", ruta, err)
+		return fmt.Errorf("no se pudo escribir %s: %w", ruta, err)
 	}
-	return ruta, nil
+	return nil
 }

@@ -51,6 +51,7 @@ func ayuda() {
 Uso:
   modal-cuentas-go cuentas listar [--json]
   modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
+  modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--activo] [--json]
   modal-cuentas-go cuentas activa <nombre> [--json]
   modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
   modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]

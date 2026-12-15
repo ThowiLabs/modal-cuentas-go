@@ -7,8 +7,11 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/internal/navegador"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/terminal"
 )
 
@@ -179,17 +182,28 @@ func cuentasListar(args []string) {
 
 func cuentasAgregar(args []string) {
 	fs := flag.NewFlagSet("cuentas agregar", flag.ExitOnError)
-	tokenID := fs.String("token-id", "", "token id de Modal (obligatorio)")
-	tokenSecret := fs.String("token-secret", "", "token secret de Modal (obligatorio)")
+	tokenID := fs.String("token-id", "", "token id de Modal (obligatorio, salvo --navegador)")
+	tokenSecret := fs.String("token-secret", "", "token secret de Modal (obligatorio, salvo --navegador)")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a usar (con --navegador)")
+	navegador := fs.Bool("navegador", false, "crear la cuenta en el navegador (modal token new en Go, sin CLI de Python)")
+	nombre := fs.String("nombre", "", "nombre del perfil (con --navegador; por defecto: el nombre del workspace)")
+	expira := fs.String("expira", "", "caducidad del token con --navegador (por ejemplo 7d; por defecto: la maxima del workspace)")
+	sinVerificar := fs.Bool("sin-verificar", false, "no verificar el token nuevo contra la API antes de guardarlo")
 	activo := fs.Bool("activo", false, "marcar la cuenta como activa")
 	forzar := fs.Bool("forzar", false, "sobrescribir la cuenta si ya existe")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--activo] [--json]")
 		fmt.Fprintln(os.Stderr, "Guarda la cuenta en cuentas.toml junto al ejecutable (permiso 0600), como hace modal con ~/.modal.toml.")
 		fmt.Fprintln(os.Stderr, "El token solo se guarda en ese archivo local; nunca se escribe en el repositorio ni en los registros.")
+		fmt.Fprintln(os.Stderr, "Con --navegador abre el navegador para autorizar con Modal (flujo token new en Go puro) y guarda el token nuevo; sin --nombre usa el nombre del workspace.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
+	if *navegador {
+		cuentasAgregarNavegador(fs, *config, *nombre, *expira, *activo, *forzar, *sinVerificar, *enJSON)
+		return
+	}
 	if fs.NArg() != 1 || *tokenID == "" || *tokenSecret == "" {
 		fs.Usage()
 		os.Exit(2)
@@ -203,6 +217,151 @@ func cuentasAgregar(args []string) {
 		return
 	}
 	fmt.Printf("Cuenta %q guardada en %s\n", fs.Arg(0), ruta)
+}
+
+// cuentaNavegadorJSON es la salida de `cuentas agregar --navegador --json`.
+type cuentaNavegadorJSON struct {
+	Cuenta    string `json:"cuenta"`
+	Archivo   string `json:"archivo"`
+	Workspace string `json:"workspace,omitempty"`
+}
+
+// cuentasAgregarNavegador crea una cuenta con el flujo `token new` en
+// Go puro: abre el navegador para autorizar con Modal y guarda el
+// token nuevo en el archivo de cuentas resuelto. Sin --nombre usa el
+// nombre del workspace (sanitizado; si ya existe, -2, -3...).
+func cuentasAgregarNavegador(fs *flag.FlagSet, config, nombre, expira string, activo, forzar, sinVerificar, enJSON bool) {
+	if fs.NArg() != 0 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	if nombre != "" {
+		if err := cuentas.ValidarNombrePerfil(nombre); err != nil {
+			salirError(err)
+		}
+	}
+	segundos, err := modalapi.ParseExpiracion(expira)
+	if err != nil {
+		salirError(err)
+	}
+	// Archivo de cuentas destino: el resuelto (--config, MODAL_CONFIG_PATH,
+	// cuentas.toml local o ~/.modal.toml). Si no existe ninguno, se crea
+	// cuentas.toml junto al ejecutable.
+	ruta, err := rutaCuentasDestino(config)
+	if err != nil {
+		salirError(err)
+	}
+	ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancelar()
+	stub, conn, err := modalapi.DialAnonimo(ctx)
+	if err != nil {
+		salirError(err)
+	}
+	defer conn.Close()
+	flujo, webURL, codigo, err := modalapi.IniciarFlujo(ctx, stub, segundos, func(url string) bool {
+		if navegador.Abrir(url) {
+			fmt.Println("El navegador deberia haberse abierto para autorizar con Modal.")
+			return true
+		}
+		fmt.Println("No se pudo abrir el navegador.")
+		return false
+	})
+	if err != nil {
+		salirError(err)
+	}
+	fmt.Println("Autoriza en el navegador para crear el token:")
+	fmt.Println(webURL)
+	if codigo != "" {
+		fmt.Printf("Codigo: %s\n", codigo)
+	}
+	fmt.Println("Esperando a que autorices en el navegador (Ctrl+C para cancelar)...")
+	resultado, err := flujo.Esperar(ctx)
+	if err != nil {
+		salirError(err)
+	}
+	fmt.Println("Autenticacion completada.")
+	if resultado.WorkspaceUsername != "" {
+		fmt.Printf("Token del workspace %q.\n", resultado.WorkspaceUsername)
+	}
+
+	// Nombre del perfil.
+	nombreFinal := nombre
+	if nombreFinal == "" {
+		nombreFinal = cuentas.SanitizarNombrePerfil(resultado.WorkspaceUsername)
+	}
+	if nombreFinal == "" {
+		salirError(fmt.Errorf("no se pudo saber el nombre del workspace; indica uno con --nombre"))
+	}
+	// Verificar el token (salvo --sin-verificar) y resolver el workspace.
+	espacio := resultado.WorkspaceUsername
+	if !sinVerificar {
+		perfil := cuentas.Perfil{Nombre: nombreFinal, TokenID: resultado.TokenID, TokenSecret: resultado.TokenSecret}
+		cliente, err := modalapi.Nuevo(ctx, perfil)
+		if err != nil {
+			salirError(fmt.Errorf("el token nuevo no se pudo verificar: %w", err))
+		}
+		espacio = cliente.Espacio
+		cliente.Cerrar()
+		if nombre == "" {
+			if saneado := cuentas.SanitizarNombrePerfil(espacio); saneado != "" {
+				nombreFinal = saneado
+			}
+		}
+		fmt.Println("Token verificado.")
+	}
+	// Nombre unico si ya existe.
+	listaExistente, _, _ := cuentas.Cargar(ruta)
+	tomados := map[string]bool{}
+	for _, p := range listaExistente {
+		tomados[p.Nombre] = true
+	}
+	base := nombreFinal
+	for i := 2; tomados[nombreFinal] && !forzar; i++ {
+		nombreFinal = fmt.Sprintf("%s-%d", base, i)
+	}
+	if tomados[nombreFinal] && forzar {
+		// Se sobrescribe el existente.
+	} else if tomados[nombreFinal] {
+		salirError(fmt.Errorf("la cuenta %q ya existe; usa --forzar para sobrescribirla", nombreFinal))
+	}
+	activoFinal := activo || len(listaExistente) == 0
+	if err := cuentas.GuardarPerfilEn(ruta, nombreFinal, resultado.TokenID, resultado.TokenSecret, activoFinal, forzar); err != nil {
+		salirError(err)
+	}
+	avisarVariablesCredenciales()
+	if enJSON {
+		imprimirJSON(cuentaNavegadorJSON{Cuenta: nombreFinal, Archivo: ruta, Workspace: espacio})
+		return
+	}
+	fmt.Printf("Cuenta %q guardada en %s (nombre del workspace de Modal).\n", nombreFinal, ruta)
+}
+
+// rutaCuentasDestino resuelve el archivo de cuentas donde guardar un
+// token nuevo: el resuelto por MODAL_CONFIG_PATH / local /
+// ~/.modal.toml, o cuentas.toml junto al ejecutable si no existe ninguno.
+func rutaCuentasDestino(config string) (string, error) {
+	if config != "" {
+		return config, nil
+	}
+	if ruta, _, err := cuentas.ResolverToml(""); err == nil {
+		return ruta, nil
+	}
+	return cuentas.RutaLocal()
+}
+
+// avisarVariablesCredenciales avisa si hay variables de entorno que
+// sobreescribirian el token nuevo, como hace el cliente de Python.
+func avisarVariablesCredenciales() {
+	vars := []string{"MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "MODAL_ACCESS_TOKEN", "MODAL_OIDC_TOKEN_FILE", "MODAL_OIDC_TRUST_ID", "MODAL_OAUTH_REFRESH_TOKEN", "MODAL_OAUTH_CLIENT_ID", "MODAL_OAUTH_JWT_KEY"}
+	var puestas []string
+	for _, v := range vars {
+		if os.Getenv(v) != "" {
+			puestas = append(puestas, v)
+		}
+	}
+	if len(puestas) > 0 {
+		fmt.Fprintf(os.Stderr, "aviso: las variables %s estan puestas y sobreescribirian estas credenciales.\n", strings.Join(puestas, ", "))
+	}
 }
 
 // cuentasActiva cambia la cuenta activa en el archivo de cuentas

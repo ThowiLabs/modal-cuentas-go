@@ -62,17 +62,35 @@ func versionSDK() string {
 	return "0.0.0"
 }
 
-// encabezadosModal devuelve los encabezados que el SDK oficial inyecta en
-// cada RPC (client.go, injectRequiredHeaders).
-func encabezadosModal(tokenID, tokenSecret, host string) []string {
+// encabezadosCliente son los encabezados que el SDK oficial inyecta
+// en cada RPC (client.go, injectRequiredHeaders), sin credenciales.
+func encabezadosCliente(host string) []string {
 	return []string{
 		"x-modal-client-type", strconv.Itoa(int(pb.ClientType_CLIENT_TYPE_LIBMODAL_GO)),
 		// Version de cliente: se comporta como esta version del SDK de Python.
 		"x-modal-client-version", "1.0.0",
 		"x-modal-libmodal-version", "modal-go/" + versionSDK(),
 		"x-modal-host", host,
+	}
+}
+
+// encabezadosModal devuelve los encabezados que el SDK oficial inyecta en
+// cada RPC (client.go, injectRequiredHeaders).
+func encabezadosModal(tokenID, tokenSecret, host string) []string {
+	return append(encabezadosCliente(host),
 		"x-modal-token-id", tokenID,
 		"x-modal-token-secret", tokenSecret,
+	)
+}
+
+// interceptorAnonimo anade solo los encabezados de cliente (sin
+// credenciales) a cada RPC unario. Es el dial anonimo del flujo de
+// `token new` (py/modal/client.py, _Client.anonymous).
+func interceptorAnonimo(host string) grpc.UnaryClientInterceptor {
+	pares := encabezadosCliente(host)
+	return func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+		ctx = metadata.AppendToOutgoingContext(ctx, pares...)
+		return invoker(ctx, method, req, reply, cc, opts...)
 	}
 }
 

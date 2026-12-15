@@ -10,6 +10,7 @@ porque el SDK de Go no lo cubre.
 ```text
 modal-cuentas-go cuentas listar [--json]
 modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
+modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--activo] [--json]
 modal-cuentas-go cuentas activa <nombre> [--json]
 modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
 modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
@@ -71,6 +72,25 @@ borrarlo en el dashboard de Modal (Settings > API Tokens).
 el modo portable vea las mismas cuentas sin agregarlas una por una
 (port de `sync_local_accounts` de modal-cuentas, Python).
 
+## Cuentas: agregar por navegador
+
+```text
+modal-cuentas-go cuentas agregar --navegador
+modal-cuentas-go cuentas agregar --navegador --nombre mi-cuenta --expira 7d
+```
+
+Crea una cuenta nueva sin el CLI de Python: replica el flujo
+`modal token new` del cliente oficial en Go puro (servidor HTTP
+temporal en `127.0.0.1`, RPCs `TokenFlowCreate` / `TokenFlowWait`,
+apertura del navegador). El usuario autoriza en el navegador y el
+token nuevo se verifica contra la API (`--sin-verificar` lo salta) y
+se guarda en el archivo de cuentas resuelto. Sin `--nombre` usa el
+nombre del workspace (sanitizado; si ya existe, `-2`, `-3`...).
+`--expira` acepta `30m`, `12h`, `7d` o `90d`; sin ella el token tiene
+la máxima vigencia del workspace. Sin `--activo` no cambia la cuenta
+activa, salvo que no hubiera ninguna cuenta (entonces la nueva queda
+activa, como hace el CLI de Python).
+
 ## Cuentas: verificar
 
 ```text
@@ -116,7 +136,7 @@ Todos los comandos aceptan `--json` (también `credito historial` y
 Esquema por comando (campos fijos en español; los importes son dólares):
 
 - `cuentas listar --json`: `[{"cuenta": "...", "token": "ak-...abcd", "limite": 29, "origen": "global", "activa": true}]`. `origen` es `global` (usa `por_defecto`) o `especifico`. El token sale enmascarado (`ak-...abcd`); un token de 8 caracteres o menos sale como `***`.
-- `cuentas agregar --json`: `{"cuenta": "...", "archivo": "..."}`. La cuenta se guarda en `cuentas.toml` junto al ejecutable.
+- `cuentas agregar --json`: `{"cuenta": "...", "archivo": "..."}`. La cuenta se guarda en `cuentas.toml` junto al ejecutable. Con `--navegador`: `{"cuenta": "...", "archivo": "...", "workspace": "..."}`.
 - `cuentas activa --json`: `{"cuenta": "...", "activa": true, "archivo": "..."}`.
 - `cuentas eliminar --json`: `{"cuenta": "...", "archivo": "...", "respaldo": "...", "ejecutado": true}`. Sin `--si`: `ejecutado: false` y no se borra nada.
 - `cuentas renombrar --json`: `{"cuenta": "...", "nueva": "...", "archivo": "...", "respaldo": "..."}`.
