@@ -38,6 +38,7 @@ modal-cuentas-go apps guardia detener --config RUTA
 modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--cuentas A,B] [--gpu GPU] [--horas N] [--seco] [--json]
 modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N] [--json]
 modal-cuentas-go proyectos listar [--json]
+modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]
 modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
 modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 ```
@@ -128,7 +129,7 @@ Esquema por comando (campos fijos en español; los importes son dólares):
 - `apps metricas --json`: las métricas de la app en la ventana pedida (llamadas, contenedores, peticiones por función y servidor).
 - `apps registros --json`: `{"cuenta": "...", "app": "...", "funcion": "serve", "registros": [{"fecha": "2026-11-29T10:00:00Z", "fuente": "...", "mensaje": "..."}]}`.
 - `apps url --json`: `[{"cuenta": "...", "app": "...", "id": "...", "url": "...", "urls": [...], "copiada": false, "abierta": false}]`.
-- `proyectos listar --json`: `[{"fecha": "...", "proyecto": "...", "archivo": "...", "cuenta": "...", "app": "...", "url": "..."}]`.
+- `proyectos listar --json`: `[{"fecha": "...", "proyecto": "...", "archivo": "...", "cuenta": "...", "app": "...", "url": "..."}]`. Con `--escanear`: `[{"archivo": "...", "app": "..."}]`.
 - `proyectos estimar --json`: `{"archivo": "...", "app": "...", "gpu": "L4", "tarifa_por_hora": 1.12, "horas": 1, "costo_estimado": 1.12, "alcanza": true}` (con `--cuenta` agrega `cuenta` y `libre`; si no alcanza, `alcanza: false` y salida 1).
 - `proyectos desplegar --json`: `[{"cuenta": "...", "app": "...", "archivo": "...", "gpu": "L4", "costo_estimado": 1.12, "desplegado": true, "url": "...", "salida": "..."}]`. Con `--seco`: `desplegado: false, "seco": true`.
 - `proyectos volumenes --json`: `[{"cuenta": "...", "volumen": "...", "id": "...", "creado": "...", "tamano": "16.2 GB", "tamano_bytes": 17400000000, "archivos": 120, "parcial": false}]` (`tamano` solo con `--con-tamano`).
@@ -333,6 +334,13 @@ antes que el credito libre de cada cuenta cubra ese costo estimado
 acepta `--cuentas A,B` para desplegar el mismo proyecto en varias
 cuentas. Cada despliegue queda registrado en `despliegues.json` junto al
 ejecutable (proyecto, cuenta, app y URL); `proyectos listar` lo muestra.
+Con `--escanear <carpeta>` escanea el disco en busca de archivos `.py`
+que parecen apps de Modal (port de `find_projects` de modal-cuentas,
+Python): contienen `import modal` y alguno de `modal.App`,
+`@app.function`, `@modal.web_server`, `modal.web_server` o
+`@app.local_entrypoint`, hasta 2 niveles de carpetas por defecto
+(`--profundidad N`), saltando `__pycache__` y `.venv`. No ejecuta nada,
+solo lee texto.
 `proyectos volumenes` lista los volumenes de cada cuenta y, con
 `--con-tamano`, cuanto ocupan (la API no expone el tamano: se suma archivo
 por archivo; si un volumen tiene mas de 100000 entradas el tamano es

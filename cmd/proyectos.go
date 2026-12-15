@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/estado"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/internal/proyectos"
 )
 
 // proyectoEstimarJSON es la salida de `proyectos estimar --json`.
@@ -45,7 +45,11 @@ type proyectoDesplegarJSON struct {
 	Salida        string  `json:"salida,omitempty"`
 }
 
-// proyectoVolumenJSON es un item de `proyectos volumenes --json`.
+// proyectoEscaneadoJSON es un item de `proyectos listar --escanear --json`.
+type proyectoEscaneadoJSON struct {
+	Archivo string `json:"archivo"`
+	App     string `json:"app"`
+}
 type proyectoVolumenJSON struct {
 	Cuenta      string `json:"cuenta"`
 	Volumen     string `json:"volumen"`
@@ -112,18 +116,8 @@ func costoEstimadoProyecto(archivo string, gpuFlag string, horas float64) (costo
 	if err != nil {
 		return 0, gpu, "", err
 	}
-	nombreApp = detectarNombreApp(contenido)
+	nombreApp = proyectos.DetectarNombreApp(contenido)
 	return costo, gpu, nombreApp, nil
-}
-
-var reNombreApp = regexp.MustCompile(`modal\.App\(\s*["']([^"']+)["']`)
-
-// detectarNombreApp busca modal.App("nombre") en el codigo del proyecto.
-func detectarNombreApp(contenido string) string {
-	if m := reNombreApp.FindStringSubmatch(contenido); m != nil {
-		return m[1]
-	}
-	return ""
 }
 
 // verificarCredito comprueba que el libre de la cuenta cubra el costo
@@ -381,15 +375,43 @@ func registrarDespliegue(perfil cuentas.Perfil, rutaProyecto, archivo, nombreApp
 }
 
 // proyectosListar muestra el registro local de despliegues: en que cuenta
-// quedo cada proyecto y su URL.
+// quedo cada proyecto y su URL. Con --escanear <carpeta> escanea el
+// disco en busca de archivos .py que parecen apps de Modal (port de
+// find_projects de modal-cuentas, Python).
 func proyectosListar(args []string) {
 	fs := flag.NewFlagSet("proyectos listar", flag.ExitOnError)
+	escanear := fs.String("escanear", "", "carpeta a escanear en busca de proyectos de Modal (en vez del registro de despliegues)")
+	profundidad := fs.Int("profundidad", 2, "niveles de carpetas a mirar al escanear")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos listar [--json]")
-		fmt.Fprintln(os.Stderr, "Registro local de despliegues (despliegues.json junto al ejecutable).")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]")
+		fmt.Fprintln(os.Stderr, "Registro local de despliegues (despliegues.json junto al ejecutable), o escaneo de proyectos en disco con --escanear.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
+	if *escanear != "" {
+		hallazgos, err := proyectos.Escanear(*escanear, *profundidad)
+		if err != nil {
+			salirError(err)
+		}
+		if *enJSON {
+			salida := []proyectoEscaneadoJSON{}
+			for _, h := range hallazgos {
+				salida = append(salida, proyectoEscaneadoJSON{Archivo: h.Archivo, App: h.App})
+			}
+			imprimirJSON(salida)
+			return
+		}
+		if len(hallazgos) == 0 {
+			fmt.Printf("No hay proyectos de Modal en %s.\n", *escanear)
+			return
+		}
+		fmt.Printf("%-32s  %s\n", "APP", "ARCHIVO")
+		for _, h := range hallazgos {
+			fmt.Printf("%-32s  %s\n", h.App, h.Archivo)
+		}
+		return
+	}
 	lista, err := estado.LeerDespliegues()
 	if err != nil {
 		salirError(err)

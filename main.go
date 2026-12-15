@@ -78,6 +78,7 @@ Uso:
   modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE [--cuentas A,B] [--gpu GPU] [--horas N] [--seco] [--json]
   modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N] [--json]
   modal-cuentas-go proyectos listar [--json]
+  modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]
   modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
   modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 
