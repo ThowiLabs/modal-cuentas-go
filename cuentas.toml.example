@@ -21,3 +21,9 @@ por_defecto = 29.0
 # token_id = "ak-PEGAR_AQUI_EL_TOKEN_ID"
 # token_secret = "PEGAR_AQUI_EL_TOKEN_SECRET"
 # active = true
+
+# Modo automatico de eleccion de cuenta (ver `cuentas modo auto`).
+# Con auto = true, los comandos sin --cuenta eligen solos la cuenta
+# con menos credito usable que alcance para lo que se va a hacer.
+[modo]
+auto = false

@@ -449,6 +449,11 @@ listados: auto es decidir dónde gastar, y listar no gasta.
 auto = true
 ```
 
+Se configura con `cuentas modo auto` (lo activa), `cuentas modo
+manual` (lo apaga) y `cuentas modo` (muestra el actual). La cuenta
+activa se cambia con `cuentas activa <nombre>` o su alias
+`cuentas usar <nombre>`.
+
 ## Arquitectura
 
 ```text

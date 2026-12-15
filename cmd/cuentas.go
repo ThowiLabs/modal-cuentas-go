@@ -109,11 +109,11 @@ type cuentaRenombradaJSON struct {
 	Respaldo string `json:"respaldo,omitempty"`
 }
 
-// Cuentas ejecuta el subcomando cuentas: listar, agregar, activa, sin-uso,
-// limite, eliminar y renombrar.
+// Cuentas ejecuta el subcomando cuentas: listar, agregar, activa, usar,
+// modo, sin-uso, limite, eliminar y renombrar.
 func Cuentas(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite|eliminar|renombrar|verificar|terminal>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|usar|modo|sin-uso|limite|eliminar|renombrar|verificar|terminal>")
 		os.Exit(2)
 	}
 	switch args[0] {
@@ -121,8 +121,10 @@ func Cuentas(args []string) {
 		cuentasListar(args[1:])
 	case "agregar":
 		cuentasAgregar(args[1:])
-	case "activa":
+	case "activa", "usar":
 		cuentasActiva(args[1:])
+	case "modo":
+		cuentasModo(args[1:])
 	case "sin-uso":
 		cuentasSinUso(args[1:])
 	case "limite":
@@ -367,12 +369,14 @@ func avisarVariablesCredenciales() {
 // cuentasActiva cambia la cuenta activa en el archivo de cuentas
 // resuelto (--config, MODAL_CONFIG_PATH, cuentas.toml junto al ejecutable
 // o ~/.modal.toml). Solo toca el campo active; los tokens quedan igual.
+// `cuentas usar` es un alias con el mismo comportamiento.
 func cuentasActiva(args []string) {
 	fs := flag.NewFlagSet("cuentas activa", flag.ExitOnError)
 	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas activa <nombre> [--config RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "     modal-cuentas-go cuentas usar <nombre> [--config RUTA] [--json]")
 		fmt.Fprintln(os.Stderr, "Marca una cuenta como activa y quita la marca a las demas, en el archivo de cuentas resuelto.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -393,6 +397,76 @@ func cuentasActiva(args []string) {
 		return
 	}
 	fmt.Printf("Cuenta activa: %q (en %s)\n", nombre, ruta)
+}
+
+// cuentaModoJSON es la salida de `cuentas modo --json`.
+type cuentaModoJSON struct {
+	Auto    bool   `json:"auto"`
+	Modo    string `json:"modo"`
+	Archivo string `json:"archivo"`
+}
+
+// cuentasModo consulta o fija el modo automatico de eleccion de cuenta
+// (tabla [modo] del archivo de cuentas). Sin argumento muestra el modo
+// actual; `auto` lo activa y `manual` lo apaga. El modo auto hace que
+// los comandos sin --cuenta elijan solos la cuenta con menos credito
+// usable que alcance.
+func cuentasModo(args []string) {
+	fs := flag.NewFlagSet("cuentas modo", flag.ExitOnError)
+	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas modo [auto|manual] [--config RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "Sin argumento muestra el modo actual; auto lo activa y manual lo apaga.")
+		fmt.Fprintln(os.Stderr, "Con el modo auto, los comandos sin --cuenta eligen solos la cuenta con menos crédito usable que alcance.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	if fs.NArg() > 1 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	_, _, ruta, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	if fs.NArg() == 0 {
+		modo, err := cuentas.LeerModo(ruta)
+		if err != nil {
+			salirError(err)
+		}
+		nombre := "manual"
+		if modo.Auto {
+			nombre = "auto"
+		}
+		if *enJSON {
+			imprimirJSON(cuentaModoJSON{Auto: modo.Auto, Modo: nombre, Archivo: ruta})
+			return
+		}
+		fmt.Printf("Modo: %s (en %s)\n", nombre, ruta)
+		return
+	}
+	var auto bool
+	switch fs.Arg(0) {
+	case "auto":
+		auto = true
+	case "manual":
+		auto = false
+	default:
+		fs.Usage()
+		os.Exit(2)
+	}
+	if err := cuentas.EstablecerModo(ruta, auto); err != nil {
+		salirError(err)
+	}
+	nombre := "manual"
+	if auto {
+		nombre = "auto"
+	}
+	if *enJSON {
+		imprimirJSON(cuentaModoJSON{Auto: auto, Modo: nombre, Archivo: ruta})
+		return
+	}
+	fmt.Printf("Modo: %s (en %s)\n", nombre, ruta)
 }
 
 // cuentasSinUso lista las cuentas sin gasto este mes (sin uso) o con el
