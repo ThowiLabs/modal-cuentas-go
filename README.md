@@ -5,7 +5,7 @@ herramienta, 100% en Go. Consume la API de Modal directamente, sin llamar al
 CLI de Python: ni siquiera el despliegue, que corre en un Sandbox de Modal
 con el SDK de Go (ver "Proyectos y despliegues").
 
-## Comandos (v0.4.0)
+## Comandos (v0.5.0)
 
 ```text
 modal-cuentas-go cuentas listar [--json]
@@ -462,7 +462,8 @@ resumen, err := cliente.ResumenCredito(ctx)
 ```
 
 Ejemplo completo en `examples/credito/main.go` (lee el token de
-`MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`).
+`MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`). Guía completa de la
+librería con toda la API en `docs/libreria.md`.
 
 Paquetes publicos:
 
