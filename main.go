@@ -50,7 +50,7 @@ import (
 )
 
 // Version del CLI.
-const Version = "0.5.0"
+const Version = "0.6.0"
 
 func ayuda() {
 	fmt.Printf(`modal-cuentas-go %s: gestion multi-cuenta de Modal, 100%% en Go.

@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## v0.6.0 (2026-12-15)
+
+Versión "fricción cero": elegir cuenta, guardián, doctor y comodidad
+diaria.
+
+- Resolver de cuenta compartido: `--cuenta` > `--auto` > `[modo] auto`
+  persistente > activa > única > selector con flechas si hay terminal
+  > error claro. El modo auto elige la cuenta con menos crédito
+  usable que alcance el costo (desempate: activa, luego nombre).
+  `--cuenta` + `--auto` juntos es error. Errores con sugerencias de
+  cuentas con crédito usable.
+- `cuentas usar <nombre>` (alias de `cuentas activa`) y
+  `cuentas modo [auto|manual]` (sin argumento muestra el actual).
+- `doctor`: revisa toml, permisos 0600, tokens vivos, crédito por
+  cuenta, tareas corriendo, conectividad y versión; salida
+  OK/AVISO/ERROR y `--json`.
+- Guardián antes de desplegar: si hay tareas corriendo en alguna
+  cuenta pregunta (s/N), `--solo-uno` detiene sin preguntar, sin
+  terminal y sin `--solo-uno` cancela con error, `--sin-guardian`
+  lo salta; en `--seco` solo informa.
+- Esperar la URL tras desplegar (120 s, `--espera-segundos`,
+  `--sin-esperar`); al agotar avisa y sale 0.
+- `apps detener/eliminar --todas`, `apps registros --seguir`,
+  `apps abrir <app>` y `completion <bash|zsh|fish|powershell>`
+  (estático).
+
 ## v0.5.0 (2026-12-15)
 
 Primera versión publicable como librería, además de CLI.
