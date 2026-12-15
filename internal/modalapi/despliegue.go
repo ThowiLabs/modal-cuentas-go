@@ -150,7 +150,24 @@ func (c *Cliente) DesplegarRemoto(ctx context.Context, archivo string, salida io
 
 	for _, rel := range archivos {
 		remoto := dirRemota + "/" + filepath.ToSlash(rel)
-		if err := sandbox.Filesystem.CopyFromLocal(ctx, filepath.Join(dir, rel), remoto, nil); err != nil {
+		var err error
+		// La subida puede fallar si el sandbox aun no tiene listo
+		// su router de comandos justo tras crearse (el SDK traduce
+		// ese fallo a "Sandbox is unavailable"): reintentar 3 veces.
+		for intento := 0; intento < 3; intento++ {
+			err = sandbox.Filesystem.CopyFromLocal(ctx, filepath.Join(dir, rel), remoto, nil)
+			if err == nil {
+				break
+			}
+			if intento < 2 {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(5 * time.Second):
+				}
+			}
+		}
+		if err != nil {
 			return fmt.Errorf("no se pudo subir %s al sandbox: %w", rel, err)
 		}
 	}

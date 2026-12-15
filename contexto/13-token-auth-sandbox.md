@@ -34,6 +34,12 @@ funcionan sin el; `SandboxCreate` lo exige.
 
 - `go test ./...` en verde, `go vet ./...` limpio, `GOOS=windows go
   build ./...` en verde.
-- Pendiente: reprobar el despliegue remoto en la VM con la cuenta real
-  (app de prueba `mcg-prueba-borrar` en `kagglecuenta`) y eliminarla
-  despues.
+- Reprobado en la VM con cuentas reales (2026-12-15): el despliegue
+  remoto de la app de prueba `mcg-prueba-borrar` en `kagglecuenta`
+  publico la app (`ap-crGfsc5Yo1C8nhOatPqk7n`, estado deployed,
+  funcion `hola` visible), y `apps eliminar` la dejo en stopped. La
+  primera subida tras el fix fallo una vez con "Sandbox is
+  unavailable" (el router de comandos aun no estaba listo) y funciono
+  al reintentarlo: la subida reintenta 3 veces con 5 s entre intentos.
+- El gasto de `kagglecuenta` seguia en $0.01 justo despues (la
+  facturacion de Modal tarda unos minutos en reflejarlo).

@@ -12,5 +12,8 @@
   (servidor gRPC falso; el JWT llega siempre, `AuthTokenGet` una sola
   vez, se repide al caducar).
 - Verificacion: `go test ./...` verde, `go vet` limpio, `GOOS=windows
-  go build ./...` verde. Pendiente: reprobar el deploy remoto con
-  cuenta real y eliminar la app de prueba despues.
+  go build ./...` verde. Reprobado con cuenta real: deploy de prueba
+  publicado y eliminado despues (stopped). La subida reintenta 3 veces
+  si el router del sandbox aun no esta listo.
+- Extra: `MODAL_CUENTAS_GO_DEBUG=1` vuelca el log de depuracion del
+  SDK a stderr (para ver el error real tras "Sandbox is unavailable").

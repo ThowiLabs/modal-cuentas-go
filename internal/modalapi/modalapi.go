@@ -30,6 +30,8 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"log/slog"
+	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -178,12 +180,19 @@ func Nuevo(ctx context.Context, perfil cuentas.Perfil) (*Cliente, error) {
 // completar crea el cliente del SDK sobre la conexion ya abierta y resuelve
 // el entorno por defecto del workspace.
 func (c *Cliente) completar(ctx context.Context) error {
-	sdk, err := modal.NewClientWithOptions(&modal.ClientParams{
+	params := &modal.ClientParams{
 		TokenID:            c.Perfil.TokenID,
 		TokenSecret:        c.Perfil.TokenSecret,
 		ControlPlaneClient: c.Stub,
 		ControlPlaneConn:   c.conn,
-	})
+	}
+	// MODAL_CUENTAS_GO_DEBUG=1 vuelca el log de depuracion del SDK
+	// (incluido el error real que el sandbox esconde tras "Sandbox is
+	// unavailable") a stderr. No lleva secretos.
+	if os.Getenv("MODAL_CUENTAS_GO_DEBUG") != "" {
+		params.Logger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
+	sdk, err := modal.NewClientWithOptions(params)
 	if err != nil {
 		return fmt.Errorf("no se pudo crear el cliente del SDK de Go: %w", err)
 	}
