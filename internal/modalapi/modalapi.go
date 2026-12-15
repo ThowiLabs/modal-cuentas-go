@@ -336,3 +336,46 @@ func (c *Cliente) IniciarApp(ctx context.Context, idONombre string) (App, string
 	}
 	return app, resp.GetUrl(), nil
 }
+
+// InfoToken es lo que devuelve `modal token info` en el cliente de
+// Python (RPC TokenInfoGet): a que workspace pertenece el token, quien
+// es su dueno y cuando caduca. Es la verificacion real de un perfil:
+// si el RPC responde, el token sirve; si falla, no.
+type InfoToken struct {
+	TokenID     string
+	Workspace   string // nombre del workspace (o el usuario si no hay)
+	WorkspaceID string
+	NombreToken string
+	Usuario     string
+	Creado      time.Time // cero si el servidor no lo da
+	Expira      time.Time // cero si el token no caduca o no lo da
+}
+
+// InfoToken llama al RPC TokenInfoGet con el perfil de este cliente.
+func (c *Cliente) InfoToken(ctx context.Context) (*InfoToken, error) {
+	resp, err := c.Stub.TokenInfoGet(ctx, pb.TokenInfoGetRequest_builder{}.Build())
+	if err != nil {
+		return nil, fmt.Errorf("TokenInfoGet: %w", err)
+	}
+	info := &InfoToken{
+		TokenID:     resp.GetTokenId(),
+		Workspace:   resp.GetWorkspaceName(),
+		WorkspaceID: resp.GetWorkspaceId(),
+		NombreToken: resp.GetTokenName(),
+	}
+	if info.Workspace == "" {
+		info.Workspace = c.Espacio
+	}
+	if id := resp.GetUserIdentity(); id != nil {
+		info.Usuario = id.GetUsername()
+	} else if id := resp.GetServiceUserIdentity(); id != nil {
+		info.Usuario = id.GetServiceUserName()
+	}
+	if ts := resp.GetCreatedAt(); ts != nil {
+		info.Creado = ts.AsTime()
+	}
+	if ts := resp.GetExpiresAt(); ts != nil {
+		info.Expira = ts.AsTime()
+	}
+	return info, nil
+}

@@ -133,3 +133,17 @@ func TestValidarNombrePerfil(t *testing.T) {
 		}
 	}
 }
+
+func TestMascararToken(t *testing.T) {
+	casos := map[string]string{
+		"ak-1234567890abcdef":     "ak-...cdef",
+		"ak-12345":                "***",
+		"":                        "***",
+		"  ak-1234567890abcdef  ": "ak-...cdef",
+	}
+	for entrada, esperado := range casos {
+		if got := MascararToken(entrada); got != esperado {
+			t.Errorf("MascararToken(%q) = %q, quiero %q", entrada, got, esperado)
+		}
+	}
+}

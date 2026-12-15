@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ func parseMonto(texto string) float64 {
 // cuentaListaJSON es un item de `cuentas listar --json`.
 type cuentaListaJSON struct {
 	Cuenta string  `json:"cuenta"`
+	Token  string  `json:"token"`
 	Limite float64 `json:"limite"`
 	Origen string  `json:"origen"`
 	Activa bool    `json:"activa"`
@@ -39,6 +41,19 @@ type cuentaActivaJSON struct {
 	Cuenta  string `json:"cuenta"`
 	Activa  bool   `json:"activa"`
 	Archivo string `json:"archivo"`
+}
+
+// cuentaVerificadaJSON es un item de `cuentas verificar --json`.
+type cuentaVerificadaJSON struct {
+	Cuenta      string `json:"cuenta"`
+	Token       string `json:"token"`
+	Workspace   string `json:"workspace,omitempty"`
+	Usuario     string `json:"usuario,omitempty"`
+	NombreToken string `json:"nombre_token,omitempty"`
+	Creado      string `json:"creado,omitempty"`
+	Expira      string `json:"expira,omitempty"`
+	Estado      string `json:"estado"`
+	Error       string `json:"error,omitempty"`
 }
 
 // cuentaSinUsoJSON es un item de `cuentas sin-uso --json`.
@@ -93,7 +108,7 @@ type cuentaRenombradaJSON struct {
 // limite, eliminar y renombrar.
 func Cuentas(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite|eliminar|renombrar>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite|eliminar|renombrar|verificar>")
 		os.Exit(2)
 	}
 	switch args[0] {
@@ -107,6 +122,8 @@ func Cuentas(args []string) {
 		cuentasSinUso(args[1:])
 	case "limite":
 		cuentasLimite(args[1:])
+	case "verificar":
+		cuentasVerificar(args[1:])
 	case "eliminar":
 		cuentasEliminar(args[1:])
 	case "renombrar":
@@ -138,19 +155,19 @@ func cuentasListar(args []string) {
 	if *enJSON {
 		salida := make([]cuentaListaJSON, 0, len(lista))
 		for _, p := range lista {
-			salida = append(salida, cuentaListaJSON{Cuenta: p.Nombre, Limite: limites.Para(p.Nombre), Origen: limites.Origen(p.Nombre), Activa: p.Activo})
+			salida = append(salida, cuentaListaJSON{Cuenta: p.Nombre, Token: cuentas.MascararToken(p.TokenID), Limite: limites.Para(p.Nombre), Origen: limites.Origen(p.Nombre), Activa: p.Activo})
 		}
 		imprimirJSON(salida)
 		return
 	}
 	fmt.Printf("Cuentas (%d) en %s:\n", len(lista), ruta)
-	fmt.Printf("%-28s %10s %s\n", "CUENTA", "LIMITE", "ACTIVA")
+	fmt.Printf("%-28s %-16s %10s %s\n", "CUENTA", "TOKEN", "LIMITE", "ACTIVA")
 	for _, p := range lista {
 		activa := ""
 		if p.Activo {
 			activa = "si"
 		}
-		fmt.Printf("%-28s %10s %s\n", p.Nombre, dinero(limites.Para(p.Nombre)), activa)
+		fmt.Printf("%-28s %-16s %10s %s\n", p.Nombre, cuentas.MascararToken(p.TokenID), dinero(limites.Para(p.Nombre)), activa)
 	}
 }
 
@@ -291,6 +308,93 @@ func cuentasRenombrar(args []string) {
 		return
 	}
 	fmt.Printf("Cuenta %q renombrada a %q en %s (copia en %s.bak).\n", viejo, nuevo, ruta, ruta)
+}
+
+// cuentasVerificar comprueba cada cuenta contra la API de Modal
+// (RPC TokenInfoGet, el `modal token info` del cliente de Python) y
+// muestra a que workspace pertenece, quien es su dueno y cuando caduca
+// el token. Una cuenta que falla se marca con su error, sin romper el
+// resto. Sale con codigo 1 si alguna cuenta fallo.
+func cuentasVerificar(args []string) {
+	fs := flag.NewFlagSet("cuentas verificar", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "verificar solo esta cuenta")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--config RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "Verifica cada cuenta contra la API de Modal y muestra su workspace, dueno y caducidad del token.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+
+	lista, _, _, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	lista, err = filtrarPerfiles(lista, *cuenta)
+	if err != nil {
+		salirError(err)
+	}
+
+	resultados := enParalelo(lista, func(ctx context.Context, p cuentas.Perfil) (cuentaVerificadaJSON, error) {
+		cliente, err := cliente(ctx, p)
+		if err != nil {
+			return cuentaVerificadaJSON{}, err
+		}
+		defer cliente.Cerrar()
+		info, err := cliente.InfoToken(ctx)
+		if err != nil {
+			return cuentaVerificadaJSON{}, err
+		}
+		salida := cuentaVerificadaJSON{
+			Cuenta:      p.Nombre,
+			Token:       cuentas.MascararToken(p.TokenID),
+			Workspace:   info.Workspace,
+			Usuario:     info.Usuario,
+			NombreToken: info.NombreToken,
+			Estado:      "ok",
+		}
+		if !info.Creado.IsZero() {
+			salida.Creado = info.Creado.Format("2006-01-02")
+		}
+		if !info.Expira.IsZero() {
+			salida.Expira = info.Expira.Format("2006-01-02")
+		}
+		return salida, nil
+	})
+
+	fallos := 0
+	salida := make([]cuentaVerificadaJSON, 0, len(resultados))
+	for _, r := range resultados {
+		item := r.Valor
+		if r.Error != nil {
+			fallos++
+			item = cuentaVerificadaJSON{Cuenta: r.Perfil.Nombre, Token: cuentas.MascararToken(r.Perfil.TokenID), Estado: "error", Error: r.Error.Error()}
+		}
+		salida = append(salida, item)
+	}
+	if *enJSON {
+		imprimirJSON(salida)
+		if fallos > 0 {
+			os.Exit(1)
+		}
+		return
+	}
+	fmt.Printf("%-28s %-16s %-24s %-20s %-12s %s\n", "CUENTA", "TOKEN", "WORKSPACE", "USUARIO", "EXPIRA", "ESTADO")
+	for _, item := range salida {
+		expira := item.Expira
+		if expira == "" {
+			expira = "sin caducidad"
+		}
+		estado := item.Estado
+		if item.Error != "" {
+			estado = "error: " + item.Error
+		}
+		fmt.Printf("%-28s %-16s %-24s %-20s %-12s %s\n", item.Cuenta, item.Token, item.Workspace, item.Usuario, expira, estado)
+	}
+	if fallos > 0 {
+		fmt.Fprintf(os.Stderr, "%d cuenta(s) fallaron la verificacion.\n", fallos)
+		os.Exit(1)
+	}
 }
 
 func cuentasSinUso(args []string) {

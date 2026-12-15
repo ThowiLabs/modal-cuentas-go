@@ -13,6 +13,7 @@ modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [
 modal-cuentas-go cuentas activa <nombre> [--json]
 modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
 modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
+modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--json]
 modal-cuentas-go cuentas sin-uso [--json]
 modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
 modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
@@ -60,6 +61,20 @@ su límite propio en `[limites]` si lo tiene. Borrar solo quita la
 credencial de esta PC: para revocar el token en el servidor hay que
 borrarlo en el dashboard de Modal (Settings > API Tokens).
 
+## Cuentas: verificar
+
+```text
+modal-cuentas-go cuentas verificar
+modal-cuentas-go cuentas verificar --cuenta cuenta-ejemplo
+```
+
+Comprueba cada cuenta contra la API de Modal (RPC `TokenInfoGet`, el
+`modal token info` del cliente de Python) y muestra a qué workspace
+pertenece, quién es su dueño y cuándo caduca el token. Una cuenta que
+falla se marca con su error sin romper el resto; el comando sale con
+código 1 si alguna falló. `cuentas listar` también muestra ahora el
+token enmascarado (`ak-...abcd`, como `mask_token` en Python).
+
 ## Salida JSON
 
 Todos los comandos aceptan `--json` (también `credito historial` y
@@ -74,11 +89,12 @@ Todos los comandos aceptan `--json` (también `credito historial` y
 
 Esquema por comando (campos fijos en español; los importes son dólares):
 
-- `cuentas listar --json`: `[{"cuenta": "...", "limite": 29, "origen": "global", "activa": true}]`. `origen` es `global` (usa `por_defecto`) o `especifico`.
+- `cuentas listar --json`: `[{"cuenta": "...", "token": "ak-...abcd", "limite": 29, "origen": "global", "activa": true}]`. `origen` es `global` (usa `por_defecto`) o `especifico`. El token sale enmascarado (`ak-...abcd`); un token de 8 caracteres o menos sale como `***`.
 - `cuentas agregar --json`: `{"cuenta": "...", "archivo": "..."}`. La cuenta se guarda en `cuentas.toml` junto al ejecutable.
 - `cuentas activa --json`: `{"cuenta": "...", "activa": true, "archivo": "..."}`.
 - `cuentas eliminar --json`: `{"cuenta": "...", "archivo": "...", "respaldo": "...", "ejecutado": true}`. Sin `--si`: `ejecutado: false` y no se borra nada.
 - `cuentas renombrar --json`: `{"cuenta": "...", "nueva": "...", "archivo": "...", "respaldo": "..."}`.
+- `cuentas verificar --json`: `[{"cuenta": "...", "token": "ak-...abcd", "workspace": "...", "usuario": "...", "nombre_token": "...", "creado": "2026-01-02", "expira": "2026-12-31", "estado": "ok"}]`. Si una cuenta falla, su item lleva `estado: "error"` y `error`, y el comando sale con codigo 1. `expira` se omite si el token no caduca.
 - `cuentas sin-uso --json`: `[{"cuenta": "...", "gastado": 0, "libre": 30, "estado": "sin uso (gasto cero)"}]`. `estado` es `sin uso (gasto cero)` o `credito intacto`; si la cuenta dio error, solo lleva `cuenta` y `error`.
 - `cuentas limite --json`: `{"por_defecto": 29, "limites": [{"cuenta": "...", "limite": 10, "origen": "especifico"}]}`.
 - `cuentas limite <cuenta> <monto> --json`: `{"cuenta": "...", "limite": 10, "archivo": "..."}`. Con `--todas`: `{"todas": true, "limite": 29, "cuentas": 8, "archivo": "..."}`.

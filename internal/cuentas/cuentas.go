@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -149,6 +150,17 @@ func Buscar(perfiles []Perfil, nombre string) (Perfil, error) {
 		}
 	}
 	return Perfil{}, fmt.Errorf("la cuenta %q no existe en el archivo de cuentas", nombre)
+}
+
+// MascararToken es el port de mask_token de modal-cuentas (Python):
+// "ak-1234...abcd" -> "ak-...abcd". Nunca muestra el token completo.
+// Un token de 8 caracteres o menos se muestra como "***".
+func MascararToken(tokenID string) string {
+	tokenID = strings.TrimSpace(tokenID)
+	if len(tokenID) <= 8 {
+		return "***"
+	}
+	return tokenID[:3] + "..." + tokenID[len(tokenID)-4:]
 }
 
 // Agregar escribe (o actualiza) un perfil en cuentas.toml junto al
