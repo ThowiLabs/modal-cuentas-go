@@ -181,6 +181,10 @@ cuentas.MascararToken(perfil.TokenID) // "ak-...3y2j"
 limites, err := cuentas.LeerLimites("cuentas.toml")
 err = cuentas.EstablecerLimite("cuentas.toml", "nombre", 30.0)
 
+// Modo auto persistente (tabla [modo] del TOML, v0.6.0)
+modo, err := cuentas.LeerModo("cuentas.toml") // modo.Auto == true si está activo
+err = cuentas.EstablecerModo("cuentas.toml", true)
+
 // Gestión de perfiles (escriben el TOML; Agregar devuelve la ruta)
 _, err = cuentas.Agregar("nueva", tokenID, tokenSecret, true, false)
 err = cuentas.Renombrar("cuentas.toml", "viejo", "nuevo")

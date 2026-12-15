@@ -13,6 +13,10 @@ Use this skill when the user asks to:
 - Export a credit/apps report as JSON or CSV.
 - Export any command's output as JSON for scripts and automation.
 - Watch an app and stop it automatically when its account's free credit falls below a threshold (guard).
+- Diagnose everything at once (`doctor`): config file, permissions, live tokens, credit, running containers, connectivity.
+- Let the CLI pick the account itself (auto mode): the account with the least usable credit that covers the cost.
+- Deploy and wait until the app's URL answers, instead of testing it by hand.
+- Generate shell completion for bash, zsh, fish, or PowerShell.
 
 Do not use it for training or inference jobs themselves, or for work that belongs to a desktop GUI.
 
@@ -23,35 +27,51 @@ Do not use it for training or inference jobs themselves, or for work that belong
 - Accounts and their tokens are read at runtime only. They are never written to the repo, logs, or reports.
 - Default spending limit per account: $29 (usable = max(0, limit − spent)). Credit resets on the 1st of each month (UTC); unused credit does not roll over.
 
-## Commands
+## Commands (v0.6.0)
 
 ```sh
+modal-cuentas-go doctor [--json]
+modal-cuentas-go completion <bash|zsh|fish|powershell>
 modal-cuentas-go cuentas listar [--json]
-modal-cuentas-go cuentas limite <cuenta> <monto> [--json]
-modal-cuentas-go cuentas limite --todas <monto> [--json]
+modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
+modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--activo] [--json]
 modal-cuentas-go cuentas activa <nombre> [--json]
+modal-cuentas-go cuentas usar <nombre> [--json]
+modal-cuentas-go cuentas modo [auto|manual] [--json]
+modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
+modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
+modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--json]
+modal-cuentas-go cuentas terminal [--cuenta NOMBRE] [--carpeta RUTA] [--json]
+modal-cuentas-go cuentas sincronizar [--origen RUTA] [--json]
 modal-cuentas-go cuentas sin-uso [--json]
-modal-cuentas-go credito [--total] [--json] [--alarma-cuenta N] [--alarma-total N]
+modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
+modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
+modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]
 modal-cuentas-go credito historial [--dias N] [--local] [--json]
 modal-cuentas-go credito guardar [--json]
 modal-cuentas-go precios [--actualizar] [--json]
-modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--json]
-modal-cuentas-go apps listar [--con-url] [--cuenta NOMBRE] [--json]
-modal-cuentas-go apps buscar <texto> [--json]
-modal-cuentas-go apps detener <app> --cuenta <nombre> --si [--json]
-modal-cuentas-go apps iniciar <app> --cuenta <nombre> --si [--json]
-modal-cuentas-go apps metricas <app> --cuenta <nombre> [--json]
-modal-cuentas-go apps registros <app> --cuenta <nombre> [--json]
-modal-cuentas-go apps url <app> --cuenta <nombre> [--copiar|--abrir] [--json]
-modal-cuentas-go apps guardia crear --app <app> --libre-minimo 0.50 [--cuenta NOMBRE] [--hook RUTA] [--espera 30] [--espera-maxima 60]
+modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
+modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
+modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url] [--json]
+modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go apps detener --todas [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go apps eliminar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go apps eliminar --todas [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]
+modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--seguir] [--json]
+modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir] [--json]
+modal-cuentas-go apps abrir <id|nombre> [--cuenta NOMBRE] [--json]
+modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50 [--cuenta NOMBRE] [--intervalo 60] [--hook RUTA] [--espera 30] [--espera-maxima 60]
 modal-cuentas-go apps guardia start --config RUTA [--primer-plano]
 modal-cuentas-go apps guardia estado --config RUTA
 modal-cuentas-go apps guardia detener --config RUTA
+modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--gpu GPU] [--horas N] [--seco] [--solo-uno] [--sin-guardian] [--sin-esperar] [--espera-segundos N] [--json]
+modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--auto] [--gpu GPU] [--horas N] [--json]
 modal-cuentas-go proyectos listar [--json]
-modal-cuentas-go proyectos desplegar <ruta> --cuenta <nombre> [--cuentas a,b] [--seco] [--horas N] [--sin-verificacion-credito] [--json]
-modal-cuentas-go proyectos estimar --gpu <gpu> --horas <n> [--json]
-modal-cuentas-go proyectos volumenes [--con-tamano] [--json]
-modal-cuentas-go reporte [--formato json|csv] [--salida RUTA]
+modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]
+modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
+modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 ```
 
 ## Rules
@@ -61,7 +81,13 @@ modal-cuentas-go reporte [--formato json|csv] [--salida RUTA]
 - **Alarms:** `--alarma-cuenta N` warns when any account's usable credit falls below N; `--alarma-total N` warns when the total usable credit falls below N. The same limits can live in an `[alarmas]` section of the config file.
 - **History:** `credito guardar` saves the current totals next to the binary; `credito historial --local` reads the saved history instead of the API.
 - **App URL:** `apps url --copiar` copies the URL to the clipboard; `apps url --abrir` opens it in the browser.
-- **Deploy flags:** `--seco` only prints the deploy plan and deploys nothing; `--horas N` estimates the cost for N hours before deploying; `--sin-verificacion-credito` skips the credit check (only when the user explicitly asks for it).
+- **Deploy flags:** `--seco` only prints the deploy plan and deploys nothing; `--horas N` estimates the cost for N hours before deploying; `--sin-verificacion-credito` skips the credit check (only when the user explicitly asks for it). `--gpu` is optional: when omitted, the GPU is detected from the project file (e.g. `gpu="T4"`); it only fails when no GPU is found in the code.
+- **Account resolution (v0.6.0).** `--cuenta` is optional everywhere it appears: when omitted, the CLI resolves the account in this order: (1) explicit `--cuenta`, (2) one-shot `--auto`, (3) persistent auto mode (`[modo] auto = true` in the accounts file), (4) the active account, (5) the only account if there is just one, (6) an interactive arrow-key selector if there is a terminal, (7) a clear error otherwise. **Auto mode** picks, among the accounts whose usable credit covers the estimated cost, the one with the *least* usable credit (to keep draining it); ties break by active account, then alphabetically. Configure it once with `cuentas modo auto` (persists in a `[modo]` table in the accounts file); `cuentas modo manual` turns it off, `cuentas modo` shows the current mode. `cuentas usar <nombre>` is an alias of `cuentas activa`. `--cuenta` and `--auto` together is an error. When no account can cover the cost, the error lists each account's usable credit so the agent can suggest alternatives.
+- **Pre-deploy guardian (v0.6.0).** Before deploying, the CLI scans all accounts for running tasks. If any are running: with a terminal it asks `s/N` whether to stop them and continue; `--solo-uno` stops them without asking; without a terminal and without `--solo-uno` it fails with the list; `--sin-guardian` skips the check. With `--seco` it only reports. A failed `modal deploy` leaves a running sandbox task behind (pre-existing Modal behavior), which is why the next deploy can hit this guardian.
+- **Wait for the URL (v0.6.0).** After a deploy, the CLI polls the app's web URL until it answers and prints `Listo, tardó Xs — URL`. Timeout is 120 s by default (`--espera-segundos N` changes it); on timeout it warns that the deploy succeeded but the URL did not answer, and still exits 0. `--sin-esperar` skips the wait. Apps with no web URL skip the wait.
+- **doctor (v0.6.0).** `doctor` checks the accounts file, its permissions (warns if not 600 on Unix; it only warns, never fixes), live tokens, credit per account, running containers, and connectivity, in one run. Exit 1 if any check errors. Use it first whenever something looks wrong.
+- **Bulk and live commands (v0.6.0).** `apps detener --todas` and `apps eliminar --todas` act on every app (respecting `--cuenta` when given); without `--si` they only list what they would touch. `apps registros --seguir` polls every 2 s and prints only new log lines (Ctrl+C stops). `apps abrir <app>` opens the app's web URL in the browser (shortcut for `apps url --abrir`).
+- **Completion (v0.6.0).** `completion <bash|zsh|fish|powershell>` prints a static completion script generated from the command tree, plus install instructions. Account names are not completed dynamically.
 - **Starting an app is a rollover** (the Modal CLI has no `start`): it redeploys the same version. **Deleting is a permanent stop**; full removal only happens in the Modal web dashboard.
 - **Deploy in a Modal Sandbox** (defining functions is Python-only in the Modal SDK, so there is no native Go deploy): `proyectos desplegar` runs the real `modal deploy` inside a Modal Sandbox with the Go SDK — no Python CLI on this machine. The sandbox bills runtime to the account.
 - **Prices are not a live API and are not listed here.** Fetch the current GPU prices from Modal's official pricing page whenever they are needed, using whatever browsing or search tool is available, and state the source and date. Credit is always live from the Modal API and never cached.
