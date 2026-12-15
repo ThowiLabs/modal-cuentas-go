@@ -132,11 +132,17 @@ func Nuevo(ctx context.Context, perfil cuentas.Perfil) (*Cliente, error) {
 	var conn *grpc.ClientConn
 	var stub pb.ModalClientClient
 	var ultimoErr error
+	// El gestor del JWT se crea antes que la conexion porque el
+	// interceptor lo captura; su stub se asigna al crear el stub.
+	gestor := nuevoGestorAuthToken(nil)
 	for _, endpoint := range endpoints {
 		host := strings.TrimSuffix(endpoint, ":443")
 		c, err := grpc.NewClient(endpoint,
 			grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})),
-			grpc.WithUnaryInterceptor(interceptorUnario(perfil.TokenID, perfil.TokenSecret, host)),
+			grpc.WithChainUnaryInterceptor(
+				interceptorUnario(perfil.TokenID, perfil.TokenSecret, host),
+				interceptorAuthToken(gestor),
+			),
 			grpc.WithStreamInterceptor(interceptorStream(perfil.TokenID, perfil.TokenSecret, host)),
 		)
 		if err != nil {
@@ -144,6 +150,7 @@ func Nuevo(ctx context.Context, perfil cuentas.Perfil) (*Cliente, error) {
 			continue
 		}
 		s := pb.NewModalClientClient(c)
+		gestor.stub = s
 		// Sonda barata: el nombre del workspace. Si responde, el
 		// endpoint y las credenciales sirven.
 		resp, err := s.WorkspaceNameLookup(ctx, &emptypb.Empty{})

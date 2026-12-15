@@ -368,6 +368,10 @@ El despliegue es REMOTO: `proyectos desplegar` crea un Sandbox de Modal
 con el SDK de Go (imagen `python:3.13-slim`), instala el paquete `modal`
 con pip, sube la carpeta entera del proyecto (sin `.git`, `__pycache__`,
 `.venv`, `node_modules` ni `*.pyc`) y ejecuta ahi el `modal deploy` real.
+El sandbox exige ademas el JWT efimero de `AuthTokenGet` (encabezado
+`x-modal-auth-token` en cada RPC): el cliente lo pide solo y lo cachea
+hasta poco antes de caducar. Sin el, el servidor rechaza la creacion
+del sandbox con "Jwt is missing".
 Definir funciones seguira siendo exclusivo de Python (README del SDK
 oficial), y desplegar una app Python arbitraria exige ejecutar su codigo
 para construir la definicion: por eso no hay despliegue nativo por gRPC
