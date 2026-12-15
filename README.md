@@ -11,6 +11,8 @@ porque el SDK de Go no lo cubre.
 modal-cuentas-go cuentas listar [--json]
 modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
 modal-cuentas-go cuentas activa <nombre> [--json]
+modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
+modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
 modal-cuentas-go cuentas sin-uso [--json]
 modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
 modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
@@ -39,7 +41,25 @@ modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [-
 ```
 
 `apps detener`, `apps iniciar` y `proyectos desplegar` sin `--si` (o con
-`--seco`) solo muestran lo que harian, sin tocar nada.
+`--seco`) solo muestran lo que harian, sin tocar nada. Igual
+`cuentas eliminar` sin `--si` solo muestra lo que borraria.
+
+## Cuentas: eliminar y renombrar
+
+```text
+modal-cuentas-go cuentas eliminar cuenta-vieja --si
+modal-cuentas-go cuentas renombrar cuenta-vieja cuenta-nueva
+```
+
+Portes de `delete_profile` y `rename_profile` de modal-cuentas
+(Python). La edición es por líneas, no reescribiendo el TOML entero:
+se conservan comentarios, orden y el resto de tablas (`[limites]`,
+`[presupuesto]`, `[alarmas]`...). Antes de escribir se guarda una
+copia de seguridad (`cuentas.toml.bak`). Renombrar también renombra
+su límite propio en `[limites]` si lo tiene. Borrar solo quita la
+credencial de esta PC: para revocar el token en el servidor hay que
+borrarlo en el dashboard de Modal (Settings > API Tokens).
+
 ## Salida JSON
 
 Todos los comandos aceptan `--json` (también `credito historial` y
@@ -57,6 +77,8 @@ Esquema por comando (campos fijos en español; los importes son dólares):
 - `cuentas listar --json`: `[{"cuenta": "...", "limite": 29, "origen": "global", "activa": true}]`. `origen` es `global` (usa `por_defecto`) o `especifico`.
 - `cuentas agregar --json`: `{"cuenta": "...", "archivo": "..."}`. La cuenta se guarda en `cuentas.toml` junto al ejecutable.
 - `cuentas activa --json`: `{"cuenta": "...", "activa": true, "archivo": "..."}`.
+- `cuentas eliminar --json`: `{"cuenta": "...", "archivo": "...", "respaldo": "...", "ejecutado": true}`. Sin `--si`: `ejecutado: false` y no se borra nada.
+- `cuentas renombrar --json`: `{"cuenta": "...", "nueva": "...", "archivo": "...", "respaldo": "..."}`.
 - `cuentas sin-uso --json`: `[{"cuenta": "...", "gastado": 0, "libre": 30, "estado": "sin uso (gasto cero)"}]`. `estado` es `sin uso (gasto cero)` o `credito intacto`; si la cuenta dio error, solo lleva `cuenta` y `error`.
 - `cuentas limite --json`: `{"por_defecto": 29, "limites": [{"cuenta": "...", "limite": 10, "origen": "especifico"}]}`.
 - `cuentas limite <cuenta> <monto> --json`: `{"cuenta": "...", "limite": 10, "archivo": "..."}`. Con `--todas`: `{"todas": true, "limite": 29, "cuentas": 8, "archivo": "..."}`.

@@ -1,0 +1,135 @@
+package cuentas
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const tomlPerfiles = `# comentario que debe conservarse
+[presupuesto]
+mensual = 30.0
+
+[limites]
+por_defecto = 29.0
+vieja = 10.0
+
+[vieja]
+token_id = "ak-vieja"
+token_secret = "secreto-vieja"
+active = true
+
+[otra]
+token_id = "ak-otra"
+token_secret = "secreto-otra"
+`
+
+func escribirTomlPerfiles(t *testing.T, contenido string) string {
+	t.Helper()
+	ruta := filepath.Join(t.TempDir(), "cuentas.toml")
+	if err := os.WriteFile(ruta, []byte(contenido), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return ruta
+}
+
+func TestEliminar(t *testing.T) {
+	ruta := escribirTomlPerfiles(t, tomlPerfiles)
+	if err := Eliminar(ruta, "vieja"); err != nil {
+		t.Fatalf("Eliminar: %v", err)
+	}
+	datos, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texto := string(datos)
+	if strings.Contains(texto, "[vieja]") || strings.Contains(texto, "ak-vieja") {
+		t.Errorf("el perfil eliminado sigue en el archivo:\n%s", texto)
+	}
+	if !strings.Contains(texto, "# comentario que debe conservarse") {
+		t.Errorf("se perdio el comentario:\n%s", texto)
+	}
+	if !strings.Contains(texto, "[otra]") || !strings.Contains(texto, "ak-otra") {
+		t.Errorf("se perdio el otro perfil:\n%s", texto)
+	}
+	// La copia .bak guarda el archivo original.
+	respaldo, err := os.ReadFile(ruta + ".bak")
+	if err != nil {
+		t.Fatalf("no se creo la copia .bak: %v", err)
+	}
+	if string(respaldo) != tomlPerfiles {
+		t.Errorf("la copia .bak no es el archivo original:\n%s", respaldo)
+	}
+}
+
+func TestEliminarInexistente(t *testing.T) {
+	ruta := escribirTomlPerfiles(t, tomlPerfiles)
+	if err := Eliminar(ruta, "no-existe"); err == nil {
+		t.Error("Eliminar de un perfil inexistente deberia dar error")
+	}
+	if _, err := os.Stat(ruta + ".bak"); err == nil {
+		t.Error("no se deberia crear .bak si no se elimino nada")
+	}
+}
+
+func TestRenombrar(t *testing.T) {
+	ruta := escribirTomlPerfiles(t, tomlPerfiles)
+	if err := Renombrar(ruta, "vieja", "nueva"); err != nil {
+		t.Fatalf("Renombrar: %v", err)
+	}
+	datos, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	texto := string(datos)
+	if strings.Contains(texto, "[vieja]") {
+		t.Errorf("la seccion vieja sigue:\n%s", texto)
+	}
+	if !strings.Contains(texto, "[nueva]") || !strings.Contains(texto, "ak-vieja") {
+		t.Errorf("la seccion renombrada no esta:\n%s", texto)
+	}
+	if !strings.Contains(texto, "nueva = 10.0") || strings.Contains(texto, "vieja = 10.0") {
+		t.Errorf("el limite propio no siguio al renombre:\n%s", texto)
+	}
+	if !strings.Contains(texto, "# comentario que debe conservarse") {
+		t.Errorf("se perdio el comentario:\n%s", texto)
+	}
+	respaldo, err := os.ReadFile(ruta + ".bak")
+	if err != nil {
+		t.Fatalf("no se creo la copia .bak: %v", err)
+	}
+	if string(respaldo) != tomlPerfiles {
+		t.Errorf("la copia .bak no es el archivo original")
+	}
+}
+
+func TestRenombrarErrores(t *testing.T) {
+	casos := []struct {
+		viejo, nuevo string
+	}{
+		{"no-existe", "nueva"},    // viejo inexistente
+		{"vieja", "otra"},         // nuevo ya existe
+		{"vieja", "con espacios"}, // nombre nuevo no valido
+		{"vieja", ""},             // nombre nuevo vacio
+	}
+	for _, c := range casos {
+		ruta := escribirTomlPerfiles(t, tomlPerfiles)
+		if err := Renombrar(ruta, c.viejo, c.nuevo); err == nil {
+			t.Errorf("Renombrar(%q, %q) deberia dar error", c.viejo, c.nuevo)
+		}
+	}
+}
+
+func TestValidarNombrePerfil(t *testing.T) {
+	for _, bueno := range []string{"cuenta-1", "mi_cuenta", "ABC123"} {
+		if err := ValidarNombrePerfil(bueno); err != nil {
+			t.Errorf("ValidarNombrePerfil(%q): %v", bueno, err)
+		}
+	}
+	for _, malo := range []string{"", "con espacios", "con.puntos", "con/slash"} {
+		if err := ValidarNombrePerfil(malo); err == nil {
+			t.Errorf("ValidarNombrePerfil(%q) deberia dar error", malo)
+		}
+	}
+}

@@ -73,10 +73,27 @@ type limiteFijadoJSON struct {
 	Archivo string  `json:"archivo"`
 }
 
-// Cuentas ejecuta el subcomando cuentas: listar, agregar, activa y sin-uso.
+// cuentaEliminadaJSON es la salida de `cuentas eliminar --json`.
+type cuentaEliminadaJSON struct {
+	Cuenta    string `json:"cuenta"`
+	Archivo   string `json:"archivo"`
+	Respaldo  string `json:"respaldo,omitempty"`
+	Ejecutado bool   `json:"ejecutado"`
+}
+
+// cuentaRenombradaJSON es la salida de `cuentas renombrar --json`.
+type cuentaRenombradaJSON struct {
+	Cuenta   string `json:"cuenta"`
+	Nueva    string `json:"nueva"`
+	Archivo  string `json:"archivo"`
+	Respaldo string `json:"respaldo,omitempty"`
+}
+
+// Cuentas ejecuta el subcomando cuentas: listar, agregar, activa, sin-uso,
+// limite, eliminar y renombrar.
 func Cuentas(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite|eliminar|renombrar>")
 		os.Exit(2)
 	}
 	switch args[0] {
@@ -90,6 +107,10 @@ func Cuentas(args []string) {
 		cuentasSinUso(args[1:])
 	case "limite":
 		cuentasLimite(args[1:])
+	case "eliminar":
+		cuentasEliminar(args[1:])
+	case "renombrar":
+		cuentasRenombrar(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "subcomando desconocido: cuentas %s\n", args[0])
 		os.Exit(2)
@@ -195,6 +216,83 @@ func cuentasActiva(args []string) {
 // cuentasSinUso lista las cuentas sin gasto este mes (sin uso) o con el
 // credito intacto (libre igual al presupuesto). Solo lectura contra la
 // API real.
+// cuentasEliminar borra una cuenta del archivo de cuentas, con copia
+// .bak. Sin --si solo muestra lo que haria, sin tocar nada. Borrar
+// solo quita la credencial de esta PC; para revocar el token en el
+// servidor hay que borrarlo en el dashboard de Modal.
+func cuentasEliminar(args []string) {
+	fs := flag.NewFlagSet("cuentas eliminar", flag.ExitOnError)
+	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
+	si := fs.Bool("si", false, "confirmar la eliminacion")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas eliminar <nombre> [--config RUTA] [--si] [--json]")
+		fmt.Fprintln(os.Stderr, "Borra la cuenta del archivo de cuentas (con copia .bak). Sin --si solo muestra lo que haria.")
+		fmt.Fprintln(os.Stderr, "Esto solo quita la credencial de esta PC; el token sigue valido hasta revocarlo en el dashboard de Modal.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	if fs.NArg() != 1 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	nombre := fs.Arg(0)
+	lista, _, ruta, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	if _, err := cuentas.Buscar(lista, nombre); err != nil {
+		salirError(err)
+	}
+	if !*si {
+		if *enJSON {
+			imprimirJSON(cuentaEliminadaJSON{Cuenta: nombre, Archivo: ruta, Ejecutado: false})
+			return
+		}
+		fmt.Printf("Se eliminaria la cuenta %q de %s (con copia .bak).\n", nombre, ruta)
+		fmt.Println("No se elimino nada. Anade --si para eliminarla de verdad.")
+		return
+	}
+	if err := cuentas.Eliminar(ruta, nombre); err != nil {
+		salirError(err)
+	}
+	if *enJSON {
+		imprimirJSON(cuentaEliminadaJSON{Cuenta: nombre, Archivo: ruta, Respaldo: ruta + ".bak", Ejecutado: true})
+		return
+	}
+	fmt.Printf("Cuenta %q eliminada de %s (copia en %s.bak).\n", nombre, ruta, ruta)
+}
+
+// cuentasRenombrar cambia el nombre de una cuenta en el archivo de
+// cuentas, con copia .bak. Tambien renombra su limite propio en
+// [limites] si lo tiene.
+func cuentasRenombrar(args []string) {
+	fs := flag.NewFlagSet("cuentas renombrar", flag.ExitOnError)
+	config := fs.String("config", "", "ruta del archivo .modal.toml a modificar")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--config RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "Cambia el nombre de una cuenta (letras, numeros, guion y guion bajo). Guarda copia .bak.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+	if fs.NArg() != 2 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	viejo, nuevo := fs.Arg(0), fs.Arg(1)
+	_, _, ruta, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	if err := cuentas.Renombrar(ruta, viejo, nuevo); err != nil {
+		salirError(err)
+	}
+	if *enJSON {
+		imprimirJSON(cuentaRenombradaJSON{Cuenta: viejo, Nueva: nuevo, Archivo: ruta, Respaldo: ruta + ".bak"})
+		return
+	}
+	fmt.Printf("Cuenta %q renombrada a %q en %s (copia en %s.bak).\n", viejo, nuevo, ruta, ruta)
+}
+
 func cuentasSinUso(args []string) {
 	fs := flag.NewFlagSet("cuentas sin-uso", flag.ExitOnError)
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
