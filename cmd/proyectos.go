@@ -34,15 +34,17 @@ type proyectoEstimarJSON struct {
 
 // proyectoDesplegarJSON es un item de `proyectos desplegar --json`.
 type proyectoDesplegarJSON struct {
-	Cuenta        string  `json:"cuenta"`
-	App           string  `json:"app"`
-	Archivo       string  `json:"archivo"`
-	GPU           string  `json:"gpu"`
-	CostoEstimado float64 `json:"costo_estimado"`
-	Desplegado    bool    `json:"desplegado"`
-	Seco          bool    `json:"seco,omitempty"`
-	URL           string  `json:"url,omitempty"`
-	Salida        string  `json:"salida,omitempty"`
+	Cuenta         string  `json:"cuenta"`
+	App            string  `json:"app"`
+	Archivo        string  `json:"archivo"`
+	GPU            string  `json:"gpu"`
+	CostoEstimado  float64 `json:"costo_estimado"`
+	Desplegado     bool    `json:"desplegado"`
+	Seco           bool    `json:"seco,omitempty"`
+	URL            string  `json:"url,omitempty"`
+	URLLista       bool    `json:"url_lista,omitempty"`
+	EsperaSegundos float64 `json:"espera_segundos,omitempty"`
+	Salida         string  `json:"salida,omitempty"`
 }
 
 // proyectoEscaneadoJSON es un item de `proyectos listar --escanear --json`.
@@ -243,12 +245,18 @@ func proyectosDesplegar(args []string) {
 	horas := fs.Float64("horas", 1, "horas de ejecucion para el costo estimado previo al despliegue")
 	sinVerificacion := fs.Bool("sin-verificacion-credito", false, "desplegar sin verificar antes que el credito alcance")
 	seco := fs.Bool("seco", false, "mostrar lo que se haria sin desplegar nada")
+	soloUno := fs.Bool("solo-uno", false, "si hay tareas corriendo en alguna cuenta, detenerlas sin preguntar")
+	sinGuardian := fs.Bool("sin-guardian", false, "no revisar si hay tareas corriendo antes de desplegar")
+	sinEsperar := fs.Bool("sin-esperar", false, "no esperar a que la URL de la app responda tras desplegar")
+	esperaSegundos := fs.Int("espera-segundos", 120, "segundos maximos esperando a que la URL responda")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco] [--solo-uno] [--sin-guardian] [--sin-esperar] [--espera-segundos N] [--json]")
 		fmt.Fprintln(os.Stderr, "Despliega un proyecto de Modal (Python) con la cuenta indicada, o con varias a la vez.")
 		fmt.Fprintln(os.Stderr, "Sin --cuenta ni --cuentas, usa la cuenta activa, el modo auto ([modo] auto = true) o el selector si hay terminal.")
 		fmt.Fprintln(os.Stderr, "Antes de desplegar verifica que el credito libre cubra el costo estimado de --horas horas de la GPU del proyecto.")
+		fmt.Fprintln(os.Stderr, "El guardián revisa si hay tareas corriendo en alguna cuenta: con terminal pregunta si detenerlas, con --solo-uno las detiene sin preguntar, y sin terminal y sin --solo-uno cancela con error.")
+		fmt.Fprintln(os.Stderr, "Tras desplegar espera a que la URL responda (120 s por defecto) y dice cuánto tardó; --sin-esperar lo salta.")
 		fmt.Fprintln(os.Stderr, "El despliegue corre en un Sandbox de Modal (sin el CLI de Python en esta maquina); el sandbox factura tiempo de ejecucion a la cuenta.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -320,6 +328,13 @@ func proyectosDesplegar(args []string) {
 		}
 	}
 	imprimir("Costo estimado: GPU %s, %.1f h -> %s por cuenta.\n", gpu, *horas, dinero(costo))
+	// Guardián: antes de verificar el crédito y antes del --seco.
+	// En seco solo informa, nunca detiene nada.
+	if !*sinGuardian {
+		if err := aplicarGuardian(lista, *soloUno, *seco); err != nil {
+			salirError(err)
+		}
+	}
 	resultados := []proyectoDesplegarJSON{}
 	if *seco {
 		for _, p := range perfilesDestino {
@@ -371,6 +386,21 @@ func proyectosDesplegar(args []string) {
 			imprimir("Despliegue registrado en %s\n", ruta)
 			if url != "" {
 				imprimir("URL: %s\n", url)
+			}
+		}
+		// Esperar a que la URL responda, salvo --sin-esperar.
+		if !*sinEsperar {
+			if r.URL == "" {
+				imprimir("La app no tiene URL web; no hay nada que esperar.\n")
+			} else {
+				tardó, lista := esperarURL(r.URL, time.Duration(*esperaSegundos)*time.Second)
+				r.URLLista = lista
+				r.EsperaSegundos = tardó.Round(time.Second).Seconds()
+				if lista {
+					imprimir("Listo, tardó %s — %s\n", tardó.Round(time.Second), r.URL)
+				} else {
+					imprimir("Desplegado, pero la URL no respondió en %s.\n", time.Duration(*esperaSegundos)*time.Second)
+				}
 			}
 		}
 		resultados = append(resultados, r)

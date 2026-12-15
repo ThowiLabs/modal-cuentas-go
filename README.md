@@ -362,9 +362,21 @@ antes que el credito libre de cada cuenta cubra ese costo estimado
 (`--horas`, por defecto 1; `--sin-verificacion-credito` lo salta) y
 acepta `--cuentas A,B` para desplegar el mismo proyecto en varias
 cuentas. Sin `--cuenta` ni `--cuentas`, desplegar usa el resolvedor
-de cuenta (ver "Cuenta por defecto y modo auto"). Cada despliegue
-queda registrado en `despliegues.json` junto al ejecutable (proyecto,
-cuenta, app y URL); `proyectos listar` lo muestra.
+de cuenta (ver "Cuenta por defecto y modo auto").
+
+**Guardián de un solo contenedor:** antes de desplegar, revisa si hay
+tareas corriendo en alguna cuenta. Con terminal pregunta si
+detenerlas (`[s/N]`); con `--solo-uno` las detiene sin preguntar; sin
+terminal y sin `--solo-uno` cancela con error y la lista.
+`--sin-guardian` salta la revisión. En `--seco` solo informa.
+
+**Esperar la URL:** tras desplegar, sondea la URL web hasta que
+responda y dice `Listo, tardó Xs — URL`. Timeout 120 s por defecto
+(`--espera-segundos N`); si se agota, avisa y sale 0 (el despliegue
+sí se hizo). `--sin-esperar` lo salta. Sin URL web no espera.
+
+Cada despliegue queda registrado en `despliegues.json` junto al
+ejecutable (proyecto, cuenta, app y URL); `proyectos listar` lo muestra.
 
 El despliegue es REMOTO: `proyectos desplegar` crea un Sandbox de Modal
 con el SDK de Go (imagen `python:3.13-slim`), instala el paquete `modal`

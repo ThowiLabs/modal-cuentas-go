@@ -85,7 +85,7 @@ Uso:
   modal-cuentas-go apps guardia start --config RUTA [--primer-plano]
   modal-cuentas-go apps guardia estado --config RUTA
   modal-cuentas-go apps guardia detener --config RUTA
-  modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--gpu GPU] [--horas N] [--seco] [--json]
+  modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--gpu GPU] [--horas N] [--seco] [--solo-uno] [--sin-guardian] [--sin-esperar] [--espera-segundos N] [--json]
   modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--auto] [--gpu GPU] [--horas N] [--json]
   modal-cuentas-go proyectos listar [--json]
   modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]
