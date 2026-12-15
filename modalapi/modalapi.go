@@ -177,6 +177,13 @@ func Nuevo(ctx context.Context, perfil cuentas.Perfil) (*Cliente, error) {
 	return nil, fmt.Errorf("no se pudo conectar al plano de control de Modal: %w", ultimoErr)
 }
 
+// NuevoConToken crea un cliente directamente con un token de Modal, sin
+// pasar por un archivo de cuentas. Es el constructor pensado para usar
+// modalapi como libreria desde otro proyecto.
+func NuevoConToken(ctx context.Context, tokenID, tokenSecret string) (*Cliente, error) {
+	return Nuevo(ctx, cuentas.Perfil{TokenID: tokenID, TokenSecret: tokenSecret})
+}
+
 // completar crea el cliente del SDK sobre la conexion ya abierta y resuelve
 // el entorno por defecto del workspace.
 func (c *Cliente) completar(ctx context.Context) error {

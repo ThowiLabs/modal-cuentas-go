@@ -1,7 +1,7 @@
 // modal-cuentas-go: CLI estatico y portable para gestionar varias cuentas de
 // Modal desde una sola herramienta, consumiendo la API de Modal directamente
 // (sin llamar al CLI de Python). El despliegue corre en un Sandbox de Modal
-// con el SDK de Go (ver internal/modalapi/despliegue.go): el `modal deploy`
+// con el SDK de Go (ver modalapi/despliegue.go): el `modal deploy`
 // real se ejecuta dentro del sandbox, sin Python en esta maquina.
 //
 // Uso:

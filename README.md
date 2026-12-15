@@ -442,6 +442,46 @@ reutilizarse como base multi-cuenta para otros clientes o plataformas:
 `modalapi` es el cliente de la API, `cuentas` es la gestion de cuentas
 y configuracion portable, y `cmd/` son solo los comandos.
 
+## Uso como libreria
+
+El proyecto es hibrido: el mismo repo es CLI y libreria, en la misma
+rama `main`. Desde otro proyecto Go:
+
+```bash
+go get github.com/ThowiLabs/modal-cuentas-go
+```
+
+```go
+import "github.com/ThowiLabs/modal-cuentas-go/modalapi"
+
+cliente, err := modalapi.NuevoConToken(ctx, tokenID, tokenSecret)
+if err != nil { /* ... */ }
+defer cliente.Cerrar()
+
+resumen, err := cliente.ResumenCredito(ctx)
+```
+
+Ejemplo completo en `examples/credito/main.go` (lee el token de
+`MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`).
+
+Paquetes publicos:
+
+- `modalapi`: cliente de la API de Modal — credito, apps (listar,
+  detener, iniciar, eliminar), metricas, registros, volumenes y
+  despliegue remoto en sandbox.
+- `cuentas`: perfiles y configuracion portable (TOML), limites,
+  token enmascarado.
+- `costos`: tarifas por GPU y estimaciones de costo.
+- `proyectos`: escaneo de proyectos `.py` y deteccion del nombre de
+  la app.
+- `estado`: historial de gasto y registro local de despliegues.
+
+La API exportada es un compromiso publico: se mantiene estable y
+solo cambia con una nueva version (tag). Las dependencias de la
+libreria (SDK de Go de Modal, gRPC, go-toml) se compilan dentro del
+binario de quien la importe: sigue siendo 0 dependencias externas en
+runtime.
+
 ## La API de Modal: que parte es publica y que parte se replica
 
 Ver `contexto/01-investigacion-api-modal.md` y
