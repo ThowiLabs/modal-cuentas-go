@@ -22,6 +22,9 @@ import (
 	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
 
+// Version del CLI, la fija main.go al arrancar.
+var Version = "dev"
+
 // reordenarFlags mueve las opciones (--opcion valor, --opcion=valor,
 // --booleano) antes de los argumentos posicionales. El paquete flag deja de
 // leer opciones al encontrar el primer argumento posicional, asi que sin

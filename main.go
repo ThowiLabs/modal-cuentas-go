@@ -6,6 +6,7 @@
 //
 // Uso:
 //
+//	modal-cuentas-go doctor [--json]
 //	modal-cuentas-go cuentas listar [--json]
 //	modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--json]
 //	modal-cuentas-go cuentas activa <nombre> [--json]
@@ -52,6 +53,7 @@ func ayuda() {
 	fmt.Printf(`modal-cuentas-go %s: gestion multi-cuenta de Modal, 100%% en Go.
 
 Uso:
+  modal-cuentas-go doctor [--json]
   modal-cuentas-go cuentas listar [--json]
   modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
   modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--activo] [--json]
@@ -99,6 +101,7 @@ Cuentas:
 }
 
 func main() {
+	cmd.Version = Version
 	if len(os.Args) < 2 {
 		ayuda()
 		os.Exit(2)
@@ -108,6 +111,8 @@ func main() {
 		ayuda()
 	case "-v", "--version", "version":
 		fmt.Printf("modal-cuentas-go %s\n", Version)
+	case "doctor":
+		cmd.Doctor(os.Args[2:])
 	case "cuentas":
 		cmd.Cuentas(os.Args[2:])
 	case "credito":

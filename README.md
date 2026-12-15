@@ -454,6 +454,23 @@ manual` (lo apaga) y `cuentas modo` (muestra el actual). La cuenta
 activa se cambia con `cuentas activa <nombre>` o su alias
 `cuentas usar <nombre>`.
 
+## Doctor
+
+`doctor` revisa todo en una corrida y sale con código 1 si hay algún
+error:
+
+- Archivo de cuentas: existe, es TOML válido y tiene perfiles.
+- Permisos: 0600 en Unix (si no, avisa con el `chmod` para
+  arreglarlo; en Windows no aplica).
+- Tokens vivos por cuenta (workspace, usuario, caducidad).
+- Crédito por cuenta: gastado, usable y límite; avisa de la que está
+  en $0.
+- Contenedores corriendo en todas las cuentas (avisa si hay tareas).
+- Conectividad a `api.modal.com:443` y versión del CLI.
+
+Solo avisa, no arregla nada. Con `--json` devuelve las revisiones
+con su estado y el conteo de errores y avisos.
+
 ## Arquitectura
 
 ```text
