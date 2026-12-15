@@ -140,6 +140,7 @@ func listarAppsTodas(lista []cuentas.Perfil, conURL bool) []resultado[appsDeCuen
 func appsListar(args []string) {
 	fs := flag.NewFlagSet("apps listar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "listar solo esta cuenta")
+	autoFlag := fs.Bool("auto", false, "listar solo la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conURL := fs.Bool("con-url", false, "resolver tambien la URL web de cada app (mas llamadas a la API)")
 	enJSON := fs.Bool("json", false, "salida en JSON")
@@ -148,11 +149,15 @@ func appsListar(args []string) {
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
@@ -200,6 +205,7 @@ func appsListar(args []string) {
 func appsBuscar(args []string) {
 	fs := flag.NewFlagSet("apps buscar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	autoFlag := fs.Bool("auto", false, "buscar solo en la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conURL := fs.Bool("con-url", false, "resolver tambien la URL web de cada coincidencia")
 	enJSON := fs.Bool("json", false, "salida en JSON")
@@ -214,11 +220,15 @@ func appsBuscar(args []string) {
 	}
 	texto := strings.ToLower(fs.Arg(0))
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
@@ -331,6 +341,7 @@ func appsDetenerOEliminar(args []string, eliminar bool) {
 	}
 	fs := flag.NewFlagSet("apps "+verbo, flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	autoFlag := fs.Bool("auto", false, "buscar solo en la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	si := fs.Bool("si", false, "confirmar "+confirmacion)
 	enJSON := fs.Bool("json", false, "salida en JSON")
@@ -347,11 +358,15 @@ func appsDetenerOEliminar(args []string, eliminar bool) {
 		os.Exit(2)
 	}
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
@@ -435,6 +450,7 @@ func appsDetenerOEliminar(args []string, eliminar bool) {
 func appsIniciar(args []string) {
 	fs := flag.NewFlagSet("apps iniciar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	autoFlag := fs.Bool("auto", false, "buscar solo en la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	si := fs.Bool("si", false, "confirmar el inicio")
 	enJSON := fs.Bool("json", false, "salida en JSON")
@@ -448,11 +464,15 @@ func appsIniciar(args []string) {
 		os.Exit(2)
 	}
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
@@ -524,6 +544,7 @@ func appsIniciar(args []string) {
 func appsMetricas(args []string) {
 	fs := flag.NewFlagSet("apps metricas", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	autoFlag := fs.Bool("auto", false, "buscar solo en la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	horas := fs.Float64("horas", 1, "ventana de tiempo en horas hacia atras")
 	enJSON := fs.Bool("json", false, "salida en JSON")
@@ -538,11 +559,15 @@ func appsMetricas(args []string) {
 	}
 	objetivo := fs.Arg(0)
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
@@ -600,6 +625,7 @@ func appsMetricas(args []string) {
 func appsRegistros(args []string) {
 	fs := flag.NewFlagSet("apps registros", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	autoFlag := fs.Bool("auto", false, "buscar solo en la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	funcion := fs.String("funcion", "", "funcion de la que leer los registros (por defecto: la primera de la app)")
 	limite := fs.Int("limite", 50, "maximo de lineas a mostrar")
@@ -616,11 +642,15 @@ func appsRegistros(args []string) {
 	}
 	objetivo := fs.Arg(0)
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
@@ -662,6 +692,7 @@ func appsRegistros(args []string) {
 func appsURL(args []string) {
 	fs := flag.NewFlagSet("apps url", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "buscar solo en esta cuenta")
+	autoFlag := fs.Bool("auto", false, "buscar solo en la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	copiar := fs.Bool("copiar", false, "copiar la URL al portapapeles")
 	abrir := fs.Bool("abrir", false, "abrir la URL en el navegador")
@@ -676,11 +707,15 @@ func appsURL(args []string) {
 	}
 	objetivo := fs.Arg(0)
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}

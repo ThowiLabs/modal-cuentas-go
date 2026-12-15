@@ -361,8 +361,10 @@ desplegarlo (detecta la GPU del `.py`). `proyectos desplegar` verifica
 antes que el credito libre de cada cuenta cubra ese costo estimado
 (`--horas`, por defecto 1; `--sin-verificacion-credito` lo salta) y
 acepta `--cuentas A,B` para desplegar el mismo proyecto en varias
-cuentas. Cada despliegue queda registrado en `despliegues.json` junto al
-ejecutable (proyecto, cuenta, app y URL); `proyectos listar` lo muestra.
+cuentas. Sin `--cuenta` ni `--cuentas`, desplegar usa el resolvedor
+de cuenta (ver "Cuenta por defecto y modo auto"). Cada despliegue
+queda registrado en `despliegues.json` junto al ejecutable (proyecto,
+cuenta, app y URL); `proyectos listar` lo muestra.
 
 El despliegue es REMOTO: `proyectos desplegar` crea un Sandbox de Modal
 con el SDK de Go (imagen `python:3.13-slim`), instala el paquete `modal`
@@ -419,6 +421,33 @@ active = true
 Los tokens solo se leen en tiempo de ejecucion. Nunca se guardan en el
 repositorio ni se escriben en los registros. `cuentas.toml`,
 `gasto-historial.json` y `despliegues.json` estan en `.gitignore`.
+
+## Cuenta por defecto y modo auto
+
+Los comandos que necesitan una cuenta aceptan `--cuenta` y `--auto`.
+Si no se pasa cuenta, el CLI decide con este orden:
+
+1. `--cuenta` explícito.
+2. `--auto` (una vez): elige la cuenta con menos crédito usable que
+   alcance para el costo; desempate: la activa, luego el nombre.
+3. Modo auto persistente: `[modo] auto = true` en el toml (se
+   configura con `cuentas modo auto`).
+4. Cuenta activa del toml (`cuentas activa` o `cuentas usar`).
+5. Si hay una sola cuenta, esa.
+6. Selector interactivo con flechas, si hay terminal.
+7. Error claro que dice qué hacer.
+
+`--cuenta` y `--auto` juntos es error. Si ninguna cuenta alcanza
+para el costo, el error lista las cuentas con su usable. Los
+comandos que por defecto miran todas las cuentas (`credito`,
+`apps listar`, `volumenes`...) siguen mostrando todas; `--cuenta` o
+`--auto` los estrechan a una. El modo persistente no estrecha esos
+listados: auto es decidir dónde gastar, y listar no gasta.
+
+```toml
+[modo]
+auto = true
+```
 
 ## Arquitectura
 

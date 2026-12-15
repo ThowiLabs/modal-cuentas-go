@@ -85,6 +85,7 @@ func Credito(args []string) {
 	}
 	fs := flag.NewFlagSet("credito", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "consultar solo esta cuenta")
+	autoFlag := fs.Bool("auto", false, "consultar solo la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares (por defecto: 30 o el de [presupuesto] del archivo de cuentas)")
 	enJSON := fs.Bool("json", false, "salida en JSON")
@@ -93,7 +94,7 @@ func Credito(args []string) {
 	alarmaTotal := fs.Float64("alarma-total", 0, "avisar si el libre total baja de este importe en dolares (0: usar [alarmas] del archivo de cuentas)")
 	guardar := fs.Bool("guardar", false, "guardar una instantanea del gasto en gasto-historial.json junto al ejecutable")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito [--cuenta NOMBRE] [--auto] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]")
 		fmt.Fprintln(os.Stderr, "     modal-cuentas-go credito historial [--dias N] [--local] [--json]")
 		fmt.Fprintln(os.Stderr, "     modal-cuentas-go credito guardar")
 		fmt.Fprintln(os.Stderr, "Muestra el gasto de este mes y el credito restante por cuenta, y el total.")
@@ -108,13 +109,13 @@ func Credito(args []string) {
 	if *presupuestoFlag > 0 {
 		presupuesto = *presupuestoFlag
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
-	if err != nil {
-		salirError(err)
-	}
 	limites, err := cuentas.LeerLimites(ruta)
 	if err != nil {
 		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
+	if err != nil {
+		salirError(err)
 	}
 
 	resultados := resumenes(lista)
@@ -346,15 +347,16 @@ func guardarInstantaneasJSON(resultados []resultado[*modalapi.Resumen], presupue
 func creditoGuardar(args []string) {
 	fs := flag.NewFlagSet("credito guardar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "guardar solo esta cuenta")
+	autoFlag := fs.Bool("auto", false, "guardar solo la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito guardar [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito guardar [--cuenta NOMBRE] [--auto] [--config RUTA] [--presupuesto USD] [--json]")
 		fmt.Fprintln(os.Stderr, "Guarda una instantanea del gasto en gasto-historial.json junto al ejecutable.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
-	lista, presupuestoArchivo, _, err := perfiles(*config)
+	lista, presupuestoArchivo, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
@@ -362,7 +364,11 @@ func creditoGuardar(args []string) {
 	if *presupuestoFlag > 0 {
 		presupuesto = *presupuestoFlag
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
@@ -388,12 +394,13 @@ func creditoGuardar(args []string) {
 func creditoHistorial(args []string) {
 	fs := flag.NewFlagSet("credito historial", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "historial solo de esta cuenta")
+	autoFlag := fs.Bool("auto", false, "historial solo de la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	dias := fs.Int("dias", 0, "dias hacia atras (0: desde el dia 1 del mes en curso)")
 	local := fs.Bool("local", false, "leer el historial guardado junto al ejecutable en vez de la API")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito historial [--cuenta NOMBRE] [--config RUTA] [--dias N] [--local] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go credito historial [--cuenta NOMBRE] [--auto] [--config RUTA] [--dias N] [--local] [--json]")
 		fmt.Fprintln(os.Stderr, "Gasto por dia. La API solo cubre el ciclo en curso; el historial local cubre lo guardado con `credito guardar`.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
@@ -403,11 +410,15 @@ func creditoHistorial(args []string) {
 		return
 	}
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}

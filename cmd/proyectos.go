@@ -116,8 +116,9 @@ func costoEstimadoProyecto(archivo string, gpuFlag string, horas float64) (costo
 }
 
 // verificarCredito comprueba que el libre de la cuenta cubra el costo
-// estimado. Devuelve el libre y un error si no alcanza.
-func verificarCredito(ctx context.Context, perfil cuentas.Perfil, presupuesto, costo float64) (float64, error) {
+// estimado. Devuelve el libre y, si no alcanza, un error que sugiere
+// las cuentas con crédito usable suficiente para el costo.
+func verificarCredito(ctx context.Context, lista []cuentas.Perfil, limites cuentas.Limites, presupuesto, costo float64, perfil cuentas.Perfil) (float64, error) {
 	cliente, err := cliente(ctx, perfil)
 	if err != nil {
 		return 0, err
@@ -128,29 +129,40 @@ func verificarCredito(ctx context.Context, perfil cuentas.Perfil, presupuesto, c
 		return 0, err
 	}
 	libre := presupuesto - resumen.Gastado
-	if libre < costo {
-		return libre, fmt.Errorf("la cuenta %s tiene %s libre y el costo estimado es %s; no alcanza",
-			perfil.Nombre, dinero(libre), dinero(costo))
+	if libre >= costo {
+		return libre, nil
 	}
-	return libre, nil
+	usables := usablesCuentas(lista, limites)
+	delete(usables, perfil.Nombre)
+	if s := sugerirCuentas(usables, costo); s != "" {
+		return libre, fmt.Errorf("la cuenta %s tiene %s libre y el costo estimado es %s; no alcanza. Cuentas con crédito usable suficiente: %s",
+			perfil.Nombre, dinero(libre), dinero(costo), s)
+	}
+	return libre, fmt.Errorf("la cuenta %s tiene %s libre y el costo estimado es %s; no alcanza, y ninguna otra cuenta tiene crédito usable suficiente",
+		perfil.Nombre, dinero(libre), dinero(costo))
 }
 
 func proyectosEstimar(args []string) {
 	fs := flag.NewFlagSet("proyectos estimar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "cuenta contra la que comparar el costo estimado (opcional)")
+	autoFlag := fs.Bool("auto", false, "comparar contra la cuenta que elegiría el modo auto (la de menos crédito usable que alcance)")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a usar")
 	gpuFlag := fs.String("gpu", "", "GPU a estimar (T4, L4 o L40S; por defecto: la detectada en el proyecto)")
 	horas := fs.Float64("horas", 1, "horas de ejecucion a estimar")
 	presupuestoFlag := fs.Float64("presupuesto", 0, "presupuesto mensual por cuenta en dolares")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu GPU] [--horas N] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--auto] [--gpu GPU] [--horas N] [--json]")
 		fmt.Fprintln(os.Stderr, "Costo estimado de correr el proyecto, antes de desplegarlo. No despliega nada.")
+		fmt.Fprintln(os.Stderr, "Con --cuenta o --auto (o el modo auto persistente) compara el costo con el crédito de esa cuenta.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 	if fs.NArg() != 1 {
 		fs.Usage()
 		os.Exit(2)
+	}
+	if *cuenta != "" && *autoFlag {
+		salirError(fmt.Errorf("usa --cuenta o --auto, no los dos"))
 	}
 	archivo, err := resolverArchivoProyecto(fs.Arg(0))
 	if err != nil {
@@ -161,8 +173,17 @@ func proyectosEstimar(args []string) {
 		salirError(err)
 	}
 	salida := proyectoEstimarJSON{Archivo: archivo, App: nombreApp, GPU: gpu, TarifaPorHora: costos.Tarifas[gpu], Horas: *horas, CostoEstimado: costo, Alcanza: true}
-	if *cuenta != "" {
-		lista, presupuestoArchivo, _, err := perfiles(*config)
+	// Comparar contra una cuenta solo si se pidió (--cuenta, --auto)
+	// o si el modo auto persistente está activo. Sin eso, estimar no
+	// necesita archivo de cuentas y funciona sin él.
+	comparar := *cuenta != "" || *autoFlag
+	if !comparar {
+		if rutaModo, _, errRuta := cuentas.ResolverToml(*config); errRuta == nil && modoAutoActivo(rutaModo) {
+			comparar = true
+		}
+	}
+	if comparar {
+		lista, presupuestoArchivo, ruta, err := perfiles(*config)
 		if err != nil {
 			salirError(err)
 		}
@@ -170,18 +191,27 @@ func proyectosEstimar(args []string) {
 		if *presupuestoFlag > 0 {
 			presupuesto = *presupuestoFlag
 		}
-		perfil, err := cuentas.Buscar(lista, *cuenta)
+		limites, err := cuentas.LeerLimites(ruta)
+		if err != nil {
+			limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+		}
+		var perfil cuentas.Perfil
+		if *cuenta != "" {
+			perfil, err = cuentas.Buscar(lista, *cuenta)
+		} else {
+			perfil, err = resolverCuentaUnica(lista, ruta, limites, opcionesCuenta{auto: true}, costo)
+		}
 		if err != nil {
 			salirError(err)
 		}
-		libre, err := verificarCredito(context.Background(), perfil, presupuesto, costo)
-		salida.Cuenta = *cuenta
+		libre, err := verificarCredito(context.Background(), lista, limites, presupuesto, costo, perfil)
+		salida.Cuenta = perfil.Nombre
 		salida.Libre = libre
 		salida.Alcanza = err == nil
 		if *enJSON {
 			imprimirJSON(salida)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "error: la cuenta %s tiene %s libre y el costo estimado es %s; no alcanza\n", perfil.Nombre, dinero(libre), dinero(costo))
+				fmt.Fprintf(os.Stderr, "error: %v\n", err)
 				os.Exit(1)
 			}
 			return
@@ -205,7 +235,8 @@ func proyectosEstimar(args []string) {
 
 func proyectosDesplegar(args []string) {
 	fs := flag.NewFlagSet("proyectos desplegar", flag.ExitOnError)
-	cuenta := fs.String("cuenta", "", "cuenta con la que desplegar (obligatoria si no se usa --cuentas)")
+	cuenta := fs.String("cuenta", "", "cuenta con la que desplegar (por defecto: la activa, el modo auto o el selector)")
+	autoFlag := fs.Bool("auto", false, "elegir solo la cuenta con menos crédito usable que alcance (una vez; no cambia la configuración)")
 	cuentasFlag := fs.String("cuentas", "", "varias cuentas separadas por comas, para desplegar el mismo proyecto en todas")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a usar")
 	gpuFlag := fs.String("gpu", "", "GPU para el costo estimado (por defecto: la detectada en el proyecto)")
@@ -214,42 +245,31 @@ func proyectosDesplegar(args []string) {
 	seco := fs.Bool("seco", false, "mostrar lo que se haria sin desplegar nada")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE | --cuentas A,B [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco] [--json]")
 		fmt.Fprintln(os.Stderr, "Despliega un proyecto de Modal (Python) con la cuenta indicada, o con varias a la vez.")
+		fmt.Fprintln(os.Stderr, "Sin --cuenta ni --cuentas, usa la cuenta activa, el modo auto ([modo] auto = true) o el selector si hay terminal.")
 		fmt.Fprintln(os.Stderr, "Antes de desplegar verifica que el credito libre cubra el costo estimado de --horas horas de la GPU del proyecto.")
 		fmt.Fprintln(os.Stderr, "El despliegue corre en un Sandbox de Modal (sin el CLI de Python en esta maquina); el sandbox factura tiempo de ejecucion a la cuenta.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
-	if fs.NArg() != 1 || (*cuenta == "" && *cuentasFlag == "") {
+	if fs.NArg() != 1 {
 		fs.Usage()
 		os.Exit(2)
 	}
 	if *cuenta != "" && *cuentasFlag != "" {
 		salirError(fmt.Errorf("usa --cuenta o --cuentas, no las dos"))
 	}
-	var nombresCuentas []string
-	if *cuentasFlag != "" {
-		for _, n := range strings.Split(*cuentasFlag, ",") {
-			if n = strings.TrimSpace(n); n != "" {
-				nombresCuentas = append(nombresCuentas, n)
-			}
-		}
-	} else {
-		nombresCuentas = []string{*cuenta}
+	if *cuenta != "" && *autoFlag {
+		salirError(fmt.Errorf("usa --cuenta o --auto, no los dos"))
+	}
+	if *cuentasFlag != "" && *autoFlag {
+		salirError(fmt.Errorf("usa --cuentas o --auto, no los dos"))
 	}
 	rutaProyecto := fs.Arg(0)
 
-	lista, presupuesto, _, err := perfiles(*config)
+	lista, presupuesto, rutaCuentas, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
-	}
-	var perfilesDestino []cuentas.Perfil
-	for _, n := range nombresCuentas {
-		p, err := cuentas.Buscar(lista, n)
-		if err != nil {
-			salirError(err)
-		}
-		perfilesDestino = append(perfilesDestino, p)
 	}
 
 	archivo, err := resolverArchivoProyecto(rutaProyecto)
@@ -258,9 +278,38 @@ func proyectosDesplegar(args []string) {
 	}
 
 	// Costo estimado (una vez, el proyecto es el mismo para todas).
+	// Se calcula antes de resolver la cuenta porque el modo auto
+	// necesita el costo para elegir.
 	costo, gpu, nombreApp, err := costoEstimadoProyecto(archivo, *gpuFlag, *horas)
 	if err != nil {
 		salirError(err)
+	}
+
+	var nombresCuentas []string
+	limites, err := cuentas.LeerLimites(rutaCuentas)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	if *cuentasFlag != "" {
+		for _, n := range strings.Split(*cuentasFlag, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				nombresCuentas = append(nombresCuentas, n)
+			}
+		}
+	} else {
+		perfilUnico, err := resolverCuentaUnica(lista, rutaCuentas, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, costo)
+		if err != nil {
+			salirError(err)
+		}
+		nombresCuentas = []string{perfilUnico.Nombre}
+	}
+	var perfilesDestino []cuentas.Perfil
+	for _, n := range nombresCuentas {
+		p, err := cuentas.Buscar(lista, n)
+		if err != nil {
+			salirError(err)
+		}
+		perfilesDestino = append(perfilesDestino, p)
 	}
 	// Con --json el progreso va a stderr para que stdout sea solo JSON.
 	imprimir := func(format string, a ...any) {
@@ -287,7 +336,7 @@ func proyectosDesplegar(args []string) {
 	for _, p := range perfilesDestino {
 		r := proyectoDesplegarJSON{Cuenta: p.Nombre, App: nombreApp, Archivo: archivo, GPU: gpu, CostoEstimado: costo}
 		if !*sinVerificacion {
-			libre, err := verificarCredito(context.Background(), p, presupuesto, costo)
+			libre, err := verificarCredito(context.Background(), lista, limites, presupuesto, costo, p)
 			if err != nil {
 				salirError(fmt.Errorf("cuenta %s: %w", p.Nombre, err))
 			}
@@ -430,20 +479,25 @@ func proyectosListar(args []string) {
 func proyectosVolumenes(args []string) {
 	fs := flag.NewFlagSet("proyectos volumenes", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "listar solo esta cuenta")
+	autoFlag := fs.Bool("auto", false, "listar solo la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conTamano := fs.Bool("con-tamano", false, "calcular tambien cuanto ocupa cada volumen sumando sus archivos (mas lento)")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--config RUTA] [--con-tamano] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--auto] [--config RUTA] [--con-tamano] [--json]")
 		fmt.Fprintln(os.Stderr, "Volumenes de cada cuenta. La API no expone el tamano como campo: con --con-tamano se suma archivo por archivo (RPC VolumeListFiles, recursivo).")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 
-	lista, _, _, err := perfiles(*config)
+	lista, _, ruta, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
-	lista, err = filtrarPerfiles(lista, *cuenta)
+	limites, err := cuentas.LeerLimites(ruta)
+	if err != nil {
+		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
+	}
+	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
 	if err != nil {
 		salirError(err)
 	}
