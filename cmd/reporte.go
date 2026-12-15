@@ -10,9 +10,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/costos"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/costos"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
 
 // reporteJSON es la salida de `reporte --formato json`. Nunca incluye

@@ -425,17 +425,22 @@ repositorio ni se escriben en los registros. `cuentas.toml`,
 ```text
 main.go                  punto de entrada y ayuda
 cmd/                     comandos (cuentas, credito, apps, proyectos, reporte, guardia)
-internal/cuentas/        perfiles y configuracion portable (TOML)
-internal/modalapi/       cliente de la API de Modal
-internal/costos/         tarifas por GPU, usable con tope y estimaciones
-internal/estado/         estado local portable (historial y despliegues)
+modalapi/                cliente de la API de Modal (libreria)
+cuentas/                 perfiles y configuracion portable, TOML (libreria)
+costos/                  tarifas por GPU, usable con tope y estimaciones (libreria)
+proyectos/               escaneo de proyectos .py (libreria)
+estado/                  estado local portable, historial y despliegues (libreria)
 internal/guardia/        guardia de apagado (config, estado, bucle y hook)
+internal/terminal/       terminal del SO (solo CLI)
+internal/navegador/      flujo de token por navegador (solo CLI)
 ```
 
-La separacion esta pensada para reutilizarse como base multi-cuenta para
-otros clientes o plataformas: `internal/modalapi` es el cliente de la API,
-`internal/cuentas` es la gestion de cuentas y configuracion portable, y
-`cmd/` son solo los comandos.
+El proyecto es hibrido: se compila como CLI y se importa como
+libreria desde otros proyectos Go, todo en el mismo repo y en la misma
+rama `main` (ver "Uso como libreria"). La separacion esta pensada para
+reutilizarse como base multi-cuenta para otros clientes o plataformas:
+`modalapi` es el cliente de la API, `cuentas` es la gestion de cuentas
+y configuracion portable, y `cmd/` son solo los comandos.
 
 ## La API de Modal: que parte es publica y que parte se replica
 

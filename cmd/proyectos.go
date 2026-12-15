@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/costos"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/estado"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/proyectos"
+	"github.com/ThowiLabs/modal-cuentas-go/costos"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/estado"
+	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/proyectos"
 )
 
 // proyectoEstimarJSON es la salida de `proyectos estimar --json`.

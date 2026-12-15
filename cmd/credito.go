@@ -9,10 +9,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/costos"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/estado"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/costos"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/estado"
+	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
 
 // creditoJSON es la salida de `credito --json`.

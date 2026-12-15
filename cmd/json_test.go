@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/estado"
+	"github.com/ThowiLabs/modal-cuentas-go/estado"
 )
 
 // Los esquemas JSON tienen que ser estables: estos tests fijan los

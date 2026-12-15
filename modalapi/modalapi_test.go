@@ -12,7 +12,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
 )
 
 // servidorFalso implementa solo los RPCs que usan los tests de este

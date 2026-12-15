@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/costos"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/costos"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
 )
 
 // Precios ejecuta el subcomando precios: lista de precios por GPU.

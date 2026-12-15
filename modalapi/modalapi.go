@@ -44,7 +44,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
 )
 
 // Endpoints del plano de control, en orden de preferencia.

@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/navegador"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/terminal"
+	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
 
 // parseMonto convierte un texto a importe en dolares. Sale con error si

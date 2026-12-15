@@ -19,9 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
 	"github.com/ThowiLabs/modal-cuentas-go/internal/guardia"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
 
 // guardiaEstadoJSON es la salida de `apps guardia estado --json` y de

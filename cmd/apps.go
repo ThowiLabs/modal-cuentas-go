@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/modalapi"
+	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
 
 // appJSON es la forma en JSON de una app (apps listar y apps buscar).
