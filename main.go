@@ -55,6 +55,7 @@ Uso:
   modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
   modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
   modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--json]
+  modal-cuentas-go cuentas terminal [--cuenta NOMBRE] [--carpeta RUTA] [--json]
   modal-cuentas-go cuentas sin-uso [--json]
   modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
   modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]

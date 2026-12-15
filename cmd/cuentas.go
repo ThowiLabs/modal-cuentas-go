@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/ThowiLabs/modal-cuentas-go/internal/cuentas"
+	"github.com/ThowiLabs/modal-cuentas-go/internal/terminal"
 )
 
 // parseMonto convierte un texto a importe en dolares. Sale con error si
@@ -108,7 +109,7 @@ type cuentaRenombradaJSON struct {
 // limite, eliminar y renombrar.
 func Cuentas(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite|eliminar|renombrar|verificar>")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas <listar|agregar|activa|sin-uso|limite|eliminar|renombrar|verificar|terminal>")
 		os.Exit(2)
 	}
 	switch args[0] {
@@ -124,6 +125,8 @@ func Cuentas(args []string) {
 		cuentasLimite(args[1:])
 	case "verificar":
 		cuentasVerificar(args[1:])
+	case "terminal":
+		cuentasTerminal(args[1:])
 	case "eliminar":
 		cuentasEliminar(args[1:])
 	case "renombrar":
@@ -395,6 +398,59 @@ func cuentasVerificar(args []string) {
 		fmt.Fprintf(os.Stderr, "%d cuenta(s) fallaron la verificacion.\n", fallos)
 		os.Exit(1)
 	}
+}
+
+// cuentaTerminalJSON es la salida de `cuentas terminal --json`.
+type cuentaTerminalJSON struct {
+	Cuenta string `json:"cuenta"`
+	PID    int    `json:"pid"`
+}
+
+// cuentasTerminal abre una terminal del sistema con la cuenta pedida
+// (o la activa, si no se pasa --cuenta) en el entorno (MODAL_PROFILE),
+// en la carpeta indicada o en la actual. Port de open_terminal de
+// modal-cuentas (Python): solo el shell del sistema con variables de
+// entorno, sin tocar el CLI de Modal.
+func cuentasTerminal(args []string) {
+	fs := flag.NewFlagSet("cuentas terminal", flag.ExitOnError)
+	cuenta := fs.String("cuenta", "", "cuenta para la terminal (por defecto: la activa)")
+	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
+	carpeta := fs.String("carpeta", "", "carpeta de trabajo de la terminal (por defecto: la actual)")
+	enJSON := fs.Bool("json", false, "salida en JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go cuentas terminal [--cuenta NOMBRE] [--config RUTA] [--carpeta RUTA] [--json]")
+		fmt.Fprintln(os.Stderr, "Abre una terminal con MODAL_PROFILE=<cuenta> en el entorno. En Windows, cmd.exe en ventana nueva.")
+	}
+	_ = fs.Parse(reordenarFlags(fs, args))
+
+	lista, _, ruta, err := perfiles(*config)
+	if err != nil {
+		salirError(err)
+	}
+	nombre := *cuenta
+	if nombre == "" {
+		for _, p := range lista {
+			if p.Activo {
+				nombre = p.Nombre
+				break
+			}
+		}
+		if nombre == "" {
+			salirError(fmt.Errorf("no hay ninguna cuenta activa; indica una con --cuenta"))
+		}
+	}
+	if _, err := cuentas.Buscar(lista, nombre); err != nil {
+		salirError(err)
+	}
+	proc, err := terminal.Abrir(nombre, ruta, *carpeta)
+	if err != nil {
+		salirError(err)
+	}
+	if *enJSON {
+		imprimirJSON(cuentaTerminalJSON{Cuenta: nombre, PID: proc.Pid})
+		return
+	}
+	fmt.Printf("Terminal abierta para la cuenta %q (PID %d).\n", nombre, proc.Pid)
 }
 
 func cuentasSinUso(args []string) {

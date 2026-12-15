@@ -14,6 +14,7 @@ modal-cuentas-go cuentas activa <nombre> [--json]
 modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
 modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
 modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--json]
+modal-cuentas-go cuentas terminal [--cuenta NOMBRE] [--carpeta RUTA] [--json]
 modal-cuentas-go cuentas sin-uso [--json]
 modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
 modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
@@ -75,6 +76,22 @@ falla se marca con su error sin romper el resto; el comando sale con
 código 1 si alguna falló. `cuentas listar` también muestra ahora el
 token enmascarado (`ak-...abcd`, como `mask_token` en Python).
 
+## Cuentas: terminal con perfil
+
+```text
+modal-cuentas-go cuentas terminal
+modal-cuentas-go cuentas terminal --cuenta cuenta-ejemplo --carpeta C:\proyectos\mi-app
+```
+
+Abre una terminal del sistema con `MODAL_PROFILE=<cuenta>` en el
+entorno (y `MODAL_CONFIG_PATH` al archivo de cuentas resuelto), en la
+carpeta indicada o en la actual. Sin `--cuenta` usa la cuenta activa.
+Port de `open_terminal` de modal-cuentas (Python): en Windows es
+`cmd /c start` con `CREATE_NEW_CONSOLE` (ventana nueva e
+independiente, con título `Modal - <cuenta>`); en Unix, un emulador
+gráfico si lo hay y si no el shell en la terminal actual. No toca el
+CLI de Modal: solo el shell del sistema con variables de entorno.
+
 ## Salida JSON
 
 Todos los comandos aceptan `--json` (también `credito historial` y
@@ -95,6 +112,7 @@ Esquema por comando (campos fijos en español; los importes son dólares):
 - `cuentas eliminar --json`: `{"cuenta": "...", "archivo": "...", "respaldo": "...", "ejecutado": true}`. Sin `--si`: `ejecutado: false` y no se borra nada.
 - `cuentas renombrar --json`: `{"cuenta": "...", "nueva": "...", "archivo": "...", "respaldo": "..."}`.
 - `cuentas verificar --json`: `[{"cuenta": "...", "token": "ak-...abcd", "workspace": "...", "usuario": "...", "nombre_token": "...", "creado": "2026-01-02", "expira": "2026-12-31", "estado": "ok"}]`. Si una cuenta falla, su item lleva `estado: "error"` y `error`, y el comando sale con codigo 1. `expira` se omite si el token no caduca.
+- `cuentas terminal --json`: `{"cuenta": "...", "pid": 1234}`.
 - `cuentas sin-uso --json`: `[{"cuenta": "...", "gastado": 0, "libre": 30, "estado": "sin uso (gasto cero)"}]`. `estado` es `sin uso (gasto cero)` o `credito intacto`; si la cuenta dio error, solo lleva `cuenta` y `error`.
 - `cuentas limite --json`: `{"por_defecto": 29, "limites": [{"cuenta": "...", "limite": 10, "origen": "especifico"}]}`.
 - `cuentas limite <cuenta> <monto> --json`: `{"cuenta": "...", "limite": 10, "archivo": "..."}`. Con `--todas`: `{"todas": true, "limite": 29, "cuentas": 8, "archivo": "..."}`.
