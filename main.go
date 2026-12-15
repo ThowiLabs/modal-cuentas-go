@@ -23,10 +23,13 @@
 //	modal-cuentas-go apps listar [--cuenta NOMBRE] [--con-url] [--json]
 //	modal-cuentas-go apps buscar <texto> [--json]
 //	modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+//	modal-cuentas-go apps detener --todas [--cuenta NOMBRE] [--si] [--json]
+//	modal-cuentas-go apps eliminar --todas [--cuenta NOMBRE] [--si] [--json]
 //	modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
 //	modal-cuentas-go apps metricas <id|nombre> [--horas N] [--json]
-//	modal-cuentas-go apps registros <id|nombre> [--funcion NOMBRE] [--json]
+//	modal-cuentas-go apps registros <id|nombre> [--funcion NOMBRE] [--seguir] [--json]
 //	modal-cuentas-go apps url <id|nombre> [--copiar] [--abrir] [--json]
+//	modal-cuentas-go apps abrir <id|nombre> [--cuenta NOMBRE] [--json]
 //	modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50
 //	modal-cuentas-go apps guardia start --config RUTA
 //	modal-cuentas-go apps guardia estado --config RUTA
@@ -54,6 +57,7 @@ func ayuda() {
 
 Uso:
   modal-cuentas-go doctor [--json]
+  modal-cuentas-go completion <bash|zsh|fish|powershell>
   modal-cuentas-go cuentas listar [--json]
   modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
   modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--activo] [--json]
@@ -76,11 +80,14 @@ Uso:
   modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
   modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url] [--json]
   modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+  modal-cuentas-go apps detener --todas [--cuenta NOMBRE] [--si] [--json]
   modal-cuentas-go apps eliminar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
+  modal-cuentas-go apps eliminar --todas [--cuenta NOMBRE] [--si] [--json]
   modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
   modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]
-  modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--json]
+  modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--seguir] [--json]
   modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir] [--json]
+  modal-cuentas-go apps abrir <id|nombre> [--cuenta NOMBRE] [--json]
   modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50 [--cuenta NOMBRE] [--intervalo 60] [--hook RUTA] [--espera 30] [--espera-maxima 60]
   modal-cuentas-go apps guardia start --config RUTA [--primer-plano]
   modal-cuentas-go apps guardia estado --config RUTA
@@ -113,6 +120,8 @@ func main() {
 		fmt.Printf("modal-cuentas-go %s\n", Version)
 	case "doctor":
 		cmd.Doctor(os.Args[2:])
+	case "completion":
+		cmd.Completion(os.Args[2:])
 	case "cuentas":
 		cmd.Cuentas(os.Args[2:])
 	case "credito":

@@ -262,11 +262,22 @@ una sola cuenta con `--cuenta`.
 `apps listar` es el inventario unico de todas las cuentas (cuenta, estado,
 URL con `--con-url`). `apps buscar <texto>` encuentra una app por nombre
 sin saber en que cuenta esta. `apps detener` e `apps iniciar` aceptan
-varias apps a la vez. `apps metricas` muestra llamadas, contenedores y
-peticiones en una ventana (`--horas`, por defecto 1). `apps registros`
-muestra los registros de una funcion (por defecto el servidor `serve`).
-`apps url` muestra la URL, `--copiar` la deja en el portapapeles y
-`--abrir` la abre en el navegador.
+varias apps a la vez; `apps detener --todas` y `apps eliminar --todas`
+actúan sobre todas (respetan `--cuenta` y `--auto`), y sin `--si` solo
+muestran lo que harían, sin tocar nada. `apps metricas` muestra llamadas,
+contenedores y peticiones en una ventana (`--horas`, por defecto 1).
+`apps registros` muestra los registros de una funcion (por defecto el
+servidor `serve`); con `--seguir` los sigue en vivo, sondeando cada 2 s
+(Ctrl+C para salir). `apps url` muestra la URL, `--copiar` la deja en el
+portapapeles y `--abrir` la abre en el navegador; `apps abrir <app>` es
+el atajo directo para abrirla.
+
+## Completado de shell
+
+`modal-cuentas-go completion <bash|zsh|fish|powershell>` imprime el
+script de completado para ese shell (comandos y flags, estático). La
+salida es el script (para redirigirla a un archivo) y las instrucciones
+de instalación salen por stderr.
 
 ## Guardia de apagado (apps guardia)
 
