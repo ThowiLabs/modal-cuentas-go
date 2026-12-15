@@ -2,8 +2,8 @@
 
 CLI estatico y portable para gestionar varias cuentas de Modal desde una sola
 herramienta, 100% en Go. Consume la API de Modal directamente, sin llamar al
-CLI de Python, salvo el despliegue, que en v2 se delega al CLI de Python
-porque el SDK de Go no lo cubre.
+CLI de Python: ni siquiera el despliegue, que corre en un Sandbox de Modal
+con el SDK de Go (ver "Proyectos y despliegues").
 
 ## Comandos (v0.4.0)
 
@@ -363,6 +363,19 @@ antes que el credito libre de cada cuenta cubra ese costo estimado
 acepta `--cuentas A,B` para desplegar el mismo proyecto en varias
 cuentas. Cada despliegue queda registrado en `despliegues.json` junto al
 ejecutable (proyecto, cuenta, app y URL); `proyectos listar` lo muestra.
+
+El despliegue es REMOTO: `proyectos desplegar` crea un Sandbox de Modal
+con el SDK de Go (imagen `python:3.13-slim`), instala el paquete `modal`
+con pip, sube la carpeta entera del proyecto (sin `.git`, `__pycache__`,
+`.venv`, `node_modules` ni `*.pyc`) y ejecuta ahi el `modal deploy` real.
+Definir funciones seguira siendo exclusivo de Python (README del SDK
+oficial), y desplegar una app Python arbitraria exige ejecutar su codigo
+para construir la definicion: por eso no hay despliegue nativo por gRPC
+en Go, y por eso el sandbox es la via sin dependencias locales. El token
+viaja como variable de entorno del sandbox (misma cuenta, mismo
+mecanismo que `modal shell` en el cliente de Python). El sandbox
+factura tiempo de ejecucion a la cuenta (pip install + despliegue, hasta
+1 hora por despliegue); `--seco` muestra el plan sin desplegar nada.
 Con `--escanear <carpeta>` escanea el disco en busca de archivos `.py`
 que parecen apps de Modal (port de `find_projects` de modal-cuentas,
 Python): contienen `import modal` y alguno de `modal.App`,
@@ -439,8 +452,10 @@ Ver `contexto/01-investigacion-api-modal.md` y
   generado que el SDK. La API gRPC no es publica y puede cambiar sin aviso.
 - **Pendiente (despliegue nativo):** definir funciones sigue siendo solo
   Python; el SDK de Go no lo cubre y no hay una forma publica de desplegar
-  desde Go. En v2 `proyectos desplegar` delega al CLI de Python
-  (`modal deploy`) con el perfil de la cuenta pedida.
+  desde Go. Por eso `proyectos desplegar` corre el `modal deploy` real
+  dentro de un Sandbox de Modal con el SDK de Go (ver "Proyectos y
+  despliegues"): sin el CLI de Python en esta maquina, pero con el
+  coste del tiempo de ejecucion del sandbox.
 
 ## Compilar
 

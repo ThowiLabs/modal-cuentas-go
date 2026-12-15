@@ -5,8 +5,8 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -64,18 +64,13 @@ type proyectoVolumenJSON struct {
 // Proyectos ejecuta el subcomando proyectos: desplegar, estimar, listar
 // y volumenes.
 //
-// LIMITE: el despliegue nativo en Go no existe. El SDK oficial de Go lo
-// dice en su propio README: "deploying Modal Functions [is] still handled
-// in Python" y "defining Modal Functions will likely remain exclusive to
-// Python". La definicion de funciones (modal.App, @app.function) solo
-// existe en Python; el plano de control no ofrece una forma publica de
-// registrar una app desde otro lenguaje.
-//
-// Lo que hace este comando es orquestar la via disponible: ejecuta
-// `modal deploy` del CLI de Python instalado en esta maquina, con el
-// perfil de cada cuenta pedida. No inventa ningun despliegue. Cuando Modal
-// publique una forma de desplegar desde Go, este comando se reescribira
-// sobre ella.
+// El despliegue es REMOTO, en un Sandbox de Modal con el SDK de Go
+// (ver internal/modalapi/despliegue.go): el SDK no cubre el despliegue
+// de funciones y definirlas seguira siendo exclusivo de Python, asi
+// que el `modal deploy` real corre dentro de un sandbox, sin el CLI
+// de Python en esta maquina. El sandbox factura tiempo de ejecucion
+// a la cuenta. Cuando Modal publique una forma de desplegar desde Go,
+// este comando se reescribira sobre ella.
 func Proyectos(args []string) {
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos <desplegar|estimar|listar|volumenes>")
@@ -222,7 +217,7 @@ func proyectosDesplegar(args []string) {
 		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go proyectos desplegar <archivo.py|carpeta> --cuenta NOMBRE | --cuentas A,B [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco] [--json]")
 		fmt.Fprintln(os.Stderr, "Despliega un proyecto de Modal (Python) con la cuenta indicada, o con varias a la vez.")
 		fmt.Fprintln(os.Stderr, "Antes de desplegar verifica que el credito libre cubra el costo estimado de --horas horas de la GPU del proyecto.")
-		fmt.Fprintln(os.Stderr, "En v1 el despliegue se delega al CLI de Python (`modal deploy`): el SDK de Go no cubre el despliegue.")
+		fmt.Fprintln(os.Stderr, "El despliegue corre en un Sandbox de Modal (sin el CLI de Python en esta maquina); el sandbox factura tiempo de ejecucion a la cuenta.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
 	if fs.NArg() != 1 || (*cuenta == "" && *cuentasFlag == "") {
@@ -244,7 +239,7 @@ func proyectosDesplegar(args []string) {
 	}
 	rutaProyecto := fs.Arg(0)
 
-	lista, presupuesto, rutaToml, err := perfiles(*config)
+	lista, presupuesto, _, err := perfiles(*config)
 	if err != nil {
 		salirError(err)
 	}
@@ -258,10 +253,6 @@ func proyectosDesplegar(args []string) {
 	}
 
 	archivo, err := resolverArchivoProyecto(rutaProyecto)
-	if err != nil {
-		salirError(err)
-	}
-	modalExe, err := buscarModalCLI()
 	if err != nil {
 		salirError(err)
 	}
@@ -283,7 +274,7 @@ func proyectosDesplegar(args []string) {
 	resultados := []proyectoDesplegarJSON{}
 	if *seco {
 		for _, p := range perfilesDestino {
-			imprimir("[seco] Se desplegaria %s en la cuenta %s con %s.\n", archivo, p.Nombre, modalExe)
+			imprimir("[seco] Se desplegaria %s en la cuenta %s (sandbox de Modal).\n", archivo, p.Nombre)
 			resultados = append(resultados, proyectoDesplegarJSON{Cuenta: p.Nombre, App: nombreApp, Archivo: archivo, GPU: gpu, CostoEstimado: costo, Seco: true})
 		}
 		imprimir("No se desplego nada (--seco).\n")
@@ -302,24 +293,23 @@ func proyectosDesplegar(args []string) {
 			}
 			imprimir("Cuenta %s: libre %s, alcanza para %s.\n", p.Nombre, dinero(libre), dinero(costo))
 		}
-		imprimir("Despliegue en Go (v1): el SDK de Go no cubre el despliegue de funciones;\n")
-		imprimir("se delega al CLI de Python: %s deploy %s (cuenta %s).\n", modalExe, archivo, p.Nombre)
-		cmd := exec.Command(modalExe, "deploy", archivo)
-		cmd.Env = append(os.Environ(),
-			"MODAL_PROFILE="+p.Nombre,
-			"MODAL_CONFIG_PATH="+rutaToml,
-		)
-		var salida bytes.Buffer
-		if *enJSON {
-			cmd.Stdout = &salida
-			cmd.Stderr = &salida
-		} else {
-			cmd.Stdout = os.Stdout
-			cmd.Stderr = os.Stderr
-			cmd.Stdin = os.Stdin
+		imprimir("Desplegando en un Sandbox de Modal (cuenta %s)...\n", p.Nombre)
+		ctxDespliegue, cancelar := context.WithTimeout(context.Background(), 65*time.Minute)
+		clienteDespliegue, err := cliente(ctxDespliegue, p)
+		if err != nil {
+			cancelar()
+			salirError(fmt.Errorf("no se pudo conectar con la cuenta %s: %w", p.Nombre, err))
 		}
-		if err := cmd.Run(); err != nil {
-			salirError(fmt.Errorf("modal deploy fallo en la cuenta %s: %w", p.Nombre, err))
+		var salida bytes.Buffer
+		var destino io.Writer = os.Stdout
+		if *enJSON {
+			destino = &salida
+		}
+		err = clienteDespliegue.DesplegarRemoto(ctxDespliegue, archivo, destino)
+		clienteDespliegue.Cerrar()
+		cancelar()
+		if err != nil {
+			salirError(fmt.Errorf("despliegue remoto fallo en la cuenta %s: %w", p.Nombre, err))
 		}
 		r.Desplegado = true
 		r.Salida = salida.String()
@@ -586,21 +576,4 @@ func resolverArchivoProyecto(ruta string) (string, error) {
 		}
 	}
 	return candidatos[0], nil
-}
-
-// buscarModalCLI localiza el CLI de Python de Modal: primero en el PATH y
-// despues en el entorno conda `modal` de esta maquina.
-func buscarModalCLI() (string, error) {
-	if exe, err := exec.LookPath("modal"); err == nil {
-		return exe, nil
-	}
-	candidatos := []string{
-		`C:\ProgramData\miniconda3\envs\modal\Scripts\modal.exe`,
-	}
-	for _, c := range candidatos {
-		if _, err := os.Stat(c); err == nil {
-			return c, nil
-		}
-	}
-	return "", fmt.Errorf("no se encontro el CLI de Python de Modal (modal). Instalalo o ponlo en el PATH para desplegar")
 }
