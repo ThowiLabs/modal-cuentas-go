@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## Sin publicar
+
+- La página de autorización de `cuentas agregar --navegador` ya no
+  muestra `Client: Unknown` / `Platform: Unknown`: se manda el
+  encabezado `x-modal-platform` (formato del cliente oficial,
+  `Sistema-versión-arquitectura`) en todas las llamadas y el flujo
+  de token se identifica como el cliente oficial, igual que
+  `modal token new`.
+
 ## v0.6.0 (2026-12-15)
 
 Versión "fricción cero": elegir cuenta, guardián, doctor y comodidad

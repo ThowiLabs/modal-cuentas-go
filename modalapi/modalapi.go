@@ -21,7 +21,8 @@
 // injectRequiredHeaders), pero SOLO cuando marca el mismo: si se le inyecta
 // un cliente gRPC ya creado, no los anade. Como este paquete crea la
 // conexion y se la pasa al SDK, replica esos encabezados en la conexion
-// para que tanto las llamadas directas como las del SDK los lleven. Sin
+// para que tanto las llamadas directas como las del SDK los lleven, y
+// anade x-modal-platform como el cliente de Python. Sin
 // x-modal-client-version el servidor rechaza algunos RPCs con
 // "No client version provided".
 package modalapi
@@ -64,22 +65,27 @@ func versionSDK() string {
 	return "0.0.0"
 }
 
-// encabezadosCliente son los encabezados que el SDK oficial inyecta
-// en cada RPC (client.go, injectRequiredHeaders), sin credenciales.
-func encabezadosCliente(host string) []string {
+// encabezadosCliente son los encabezados de cliente que van en cada
+// RPC, sin credenciales: los que inyecta el SDK oficial de Go
+// (client.go, injectRequiredHeaders) mas x-modal-platform, que el
+// cliente oficial de Python manda en cada llamada y el SDK de Go no
+// (sin el, la pagina de autorizacion del flujo de token mostraba
+// "Platform: Unknown").
+func encabezadosCliente(host string, tipo pb.ClientType) []string {
 	return []string{
-		"x-modal-client-type", strconv.Itoa(int(pb.ClientType_CLIENT_TYPE_LIBMODAL_GO)),
+		"x-modal-client-type", strconv.Itoa(int(tipo)),
 		// Version de cliente: se comporta como esta version del SDK de Python.
 		"x-modal-client-version", "1.0.0",
 		"x-modal-libmodal-version", "modal-go/" + versionSDK(),
 		"x-modal-host", host,
+		"x-modal-platform", plataforma(),
 	}
 }
 
 // encabezadosModal devuelve los encabezados que el SDK oficial inyecta en
 // cada RPC (client.go, injectRequiredHeaders).
 func encabezadosModal(tokenID, tokenSecret, host string) []string {
-	return append(encabezadosCliente(host),
+	return append(encabezadosCliente(host, pb.ClientType_CLIENT_TYPE_LIBMODAL_GO),
 		"x-modal-token-id", tokenID,
 		"x-modal-token-secret", tokenSecret,
 	)
@@ -87,9 +93,13 @@ func encabezadosModal(tokenID, tokenSecret, host string) []string {
 
 // interceptorAnonimo anade solo los encabezados de cliente (sin
 // credenciales) a cada RPC unario. Es el dial anonimo del flujo de
-// `token new` (py/modal/client.py, _Client.anonymous).
+// `token new` (py/modal/client.py, _Client.anonymous). En este flujo
+// se identifica como el cliente oficial (CLIENT_TYPE_CLIENT, igual
+// que el CLI de Python) para que la pagina de autorizacion muestre
+// el mismo Client/Platform que con `modal token new`; el resto de
+// llamadas se identifican como SDK de Go.
 func interceptorAnonimo(host string) grpc.UnaryClientInterceptor {
-	pares := encabezadosCliente(host)
+	pares := encabezadosCliente(host, pb.ClientType_CLIENT_TYPE_CLIENT)
 	return func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
 		ctx = metadata.AppendToOutgoingContext(ctx, pares...)
 		return invoker(ctx, method, req, reply, cc, opts...)

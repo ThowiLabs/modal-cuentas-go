@@ -82,7 +82,8 @@ modal-cuentas-go cuentas agregar --navegador --nombre mi-cuenta --expira 7d
 Crea una cuenta nueva sin el CLI de Python: replica el flujo
 `modal token new` del cliente oficial en Go puro (servidor HTTP
 temporal en `127.0.0.1`, RPCs `TokenFlowCreate` / `TokenFlowWait`,
-apertura del navegador). El usuario autoriza en el navegador y el
+apertura del navegador). La página de autorización muestra el mismo
+Client/Platform que con el CLI oficial. El usuario autoriza en el navegador y el
 token nuevo se verifica contra la API (`--sin-verificar` lo salta) y
 se guarda en el archivo de cuentas resuelto. Sin `--nombre` usa el
 nombre del workspace (sanitizado; si ya existe, `-2`, `-3`...).
