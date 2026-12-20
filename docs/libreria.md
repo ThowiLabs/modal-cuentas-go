@@ -154,6 +154,23 @@ vols, err := cliente.ListarVolumenes(ctx)      // []modalapi.Volumen
 tamano, archivos, ok, err := cliente.TamanoVolumen(ctx, "vol-id")
 ```
 
+### Secretos
+
+```go
+valores, orden, err := modalapi.LeerDotenv(".env") // mapa + claves en orden
+secreto, err := cliente.CrearSecreto(ctx, "gpu-workspace", valores, false)
+secretos, err := cliente.ListarSecretos(ctx)       // []modalapi.Secreto
+secreto, err = cliente.BuscarSecreto(ctx, "gpu-workspace")
+secreto, err = cliente.ActualizarSecreto(ctx, "gpu-workspace", map[string]string{"HF_TOKEN": "..."}, []string{"CLAVE_VIEJA"})
+secreto, err = cliente.EliminarSecreto(ctx, "gpu-workspace")
+```
+
+`CrearSecreto` sin `sobrescribir` falla si el secreto ya existe.
+`Secreto` trae nombre, id y nombres de claves; los valores nunca
+salen de la API de Modal. `LeerDotenv` sigue el formato de
+python-dotenv (comentarios, `export`, comillas simples y dobles con
+escapes), sin interpolación de variables.
+
 ### Despliegue remoto
 
 ```go

@@ -39,6 +39,10 @@
 //	modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--auto] [--json]
 //	modal-cuentas-go proyectos listar [--json]
 //	modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
+//	modal-cuentas-go secretos crear <nombre> [--desde-env RUTA] [--cuenta NOMBRE] [--sobrescribir] [--json] [CLAVE=VALOR...]
+//	modal-cuentas-go secretos listar [--cuenta NOMBRE] [--json]
+//	modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
+//	modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
 //	modal-cuentas-go reporte [--formato json|csv] [--salida RUTA]
 package main
 
@@ -97,6 +101,10 @@ Uso:
   modal-cuentas-go proyectos listar [--json]
   modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]
   modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
+  modal-cuentas-go secretos crear <nombre> [--desde-env RUTA] [--cuenta NOMBRE] [--sobrescribir] [--json] [CLAVE=VALOR...]
+  modal-cuentas-go secretos listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
+  modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
+  modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
   modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 
 Cuentas:
@@ -134,6 +142,8 @@ func main() {
 		cmd.Apps(os.Args[2:])
 	case "proyectos":
 		cmd.Proyectos(os.Args[2:])
+	case "secretos":
+		cmd.Secretos(os.Args[2:])
 	case "reporte":
 		cmd.Reporte(os.Args[2:])
 	default:

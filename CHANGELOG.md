@@ -2,6 +2,13 @@
 
 ## Sin publicar
 
+- Secretos de Modal sin el CLI de Python: `secretos crear <nombre>
+  --desde-env .env` importa un archivo dotenv (y/o pares
+  `CLAVE=VALOR`), `secretos listar/actualizar/eliminar` los gestiona
+  entre cuentas. En la librería: `CrearSecreto`, `ListarSecretos`,
+  `BuscarSecreto`, `ActualizarSecreto`, `EliminarSecreto` y
+  `LeerDotenv`.
+
 - La página de autorización de `cuentas agregar --navegador` ya no
   muestra `Client: Unknown` / `Platform: Unknown`: se manda el
   encabezado `x-modal-platform` (formato del cliente oficial,

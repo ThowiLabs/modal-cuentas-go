@@ -43,6 +43,10 @@ modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--gpu
 modal-cuentas-go proyectos listar [--json]
 modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]
 modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
+modal-cuentas-go secretos crear <nombre> [--desde-env RUTA] [--cuenta NOMBRE] [--sobrescribir] [--json] [CLAVE=VALOR...]
+modal-cuentas-go secretos listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
+modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
+modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 ```
 
@@ -163,6 +167,8 @@ Esquema por comando (campos fijos en español; los importes son dólares):
 - `proyectos estimar --json`: `{"archivo": "...", "app": "...", "gpu": "L4", "tarifa_por_hora": 1.12, "horas": 1, "costo_estimado": 1.12, "alcanza": true}` (con `--cuenta` agrega `cuenta` y `libre`; si no alcanza, `alcanza: false` y salida 1).
 - `proyectos desplegar --json`: `[{"cuenta": "...", "app": "...", "archivo": "...", "gpu": "L4", "costo_estimado": 1.12, "desplegado": true, "url": "...", "salida": "..."}]`. Con `--seco`: `desplegado: false, "seco": true`.
 - `proyectos volumenes --json`: `[{"cuenta": "...", "volumen": "...", "id": "...", "creado": "...", "tamano": "16.2 GB", "tamano_bytes": 17400000000, "archivos": 120, "parcial": false}]` (`tamano` solo con `--con-tamano`).
+- `secretos listar --json`: `[{"cuenta": "...", "secreto": "...", "id": "st-...", "claves": ["HF_TOKEN"], "creado": "2026-12-20"}]`. Solo nombres de claves; los valores nunca salen de Modal.
+- `secretos crear/actualizar --json`: el mismo objeto del secreto. `secretos eliminar --json`: el mismo objeto con `ejecutado: true`; sin `--si`, `ejecutado: false` y no se borra nada.
 - `reporte --formato json`: el informe completo (crédito, apps y despliegues) en JSON; `--formato csv` lo da en CSV.
 
 
@@ -272,6 +278,26 @@ servidor `serve`); con `--seguir` los sigue en vivo, sondeando cada 2 s
 (Ctrl+C para salir). `apps url` muestra la URL, `--copiar` la deja en el
 portapapeles y `--abrir` la abre en el navegador; `apps abrir <app>` es
 el atajo directo para abrirla.
+
+## Secretos
+
+Modal Secrets sin el CLI de Python, como `modal secret`:
+
+```text
+modal-cuentas-go secretos crear gpu-workspace --desde-env .env --cuenta NOMBRE
+modal-cuentas-go secretos crear mi-secreto CLAVE=valor OTRA=valor --cuenta NOMBRE
+modal-cuentas-go secretos listar [--cuenta NOMBRE]
+modal-cuentas-go secretos actualizar gpu-workspace --desde-env .env --borrar CLAVE_VIEJA
+modal-cuentas-go secretos eliminar gpu-workspace --si
+```
+
+`crear` importa un `.env` (formato python-dotenv: comentarios,
+`export`, comillas) y/o pares `CLAVE=VALOR`, que ganan sobre el
+archivo. Sin `--sobrescribir` falla si el secreto ya existe.
+`actualizar` pone o cambia claves y borra las de `--borrar`, dejando
+las demás como están. `eliminar` sin `--si` solo muestra lo que
+borraría. `listar` mira todas las cuentas salvo `--cuenta`/`--auto`.
+Los valores nunca se imprimen: solo nombres de claves.
 
 ## Completado de shell
 
