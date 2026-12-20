@@ -1,6 +1,11 @@
 # CHANGELOG
 
-## Sin publicar
+## v0.7.0 (2026-12-20)
+
+Secretos desde .env, tokens proxy y la página de autorización como
+el CLI oficial. Desde esta versión los binarios se compilan con el
+workflow de build de GitHub Actions y el release se publica al
+pushear el tag.
 
 - Secretos de Modal sin el CLI de Python: `secretos crear <nombre>
   --desde-env .env` importa un archivo dotenv (y/o pares
