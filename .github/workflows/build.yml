@@ -1,0 +1,68 @@
+name: Build
+
+# Compila los binarios estaticos (Windows/Linux/macOS, amd64 y arm64
+# donde aplica) y los deja como artefactos de la ejecucion. Al
+# pushear un tag vX.Y.Z, ademas publica el GitHub Release con los
+# binarios y SHA256SUMS. La version del binario es la constante
+# Version de main.go: hay que subirla en un commit antes de tagear.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet y tests
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Compilar binarios
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="dev-$(git rev-parse --short HEAD)"
+          fi
+          mkdir -p dist
+          for objetivo in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/arm64; do
+            os="${objetivo%/*}"
+            arch="${objetivo#*/}"
+            salida="dist/modal-cuentas-go-${VERSION}-${os}-${arch}"
+            if [ "$os" = "windows" ]; then
+              salida="${salida}.exe"
+            fi
+            echo "Compilando $objetivo -> $salida"
+            GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w" -o "$salida" .
+          done
+          cd dist && sha256sum modal-cuentas-go-* > SHA256SUMS && cat SHA256SUMS
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v4
+        with:
+          name: modal-cuentas-go-binarios
+          path: dist/
+
+      - name: Publicar release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "modal-cuentas-go $GITHUB_REF_NAME" \
+            --generate-notes
