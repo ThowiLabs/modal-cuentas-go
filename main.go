@@ -43,6 +43,9 @@
 //	modal-cuentas-go secretos listar [--cuenta NOMBRE] [--json]
 //	modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
 //	modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
+//	modal-cuentas-go proxy crear [nombre] [--cuenta NOMBRE] [--json]
+//	modal-cuentas-go proxy listar [--cuenta NOMBRE] [--json]
+//	modal-cuentas-go proxy eliminar <id|nombre> [--cuenta NOMBRE] [--si] [--json]
 //	modal-cuentas-go reporte [--formato json|csv] [--salida RUTA]
 package main
 
@@ -105,6 +108,9 @@ Uso:
   modal-cuentas-go secretos listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
   modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
   modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
+  modal-cuentas-go proxy crear [nombre] [--cuenta NOMBRE] [--json]
+  modal-cuentas-go proxy listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
+  modal-cuentas-go proxy eliminar <id|nombre> [--cuenta NOMBRE] [--si] [--json]
   modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 
 Cuentas:
@@ -144,6 +150,8 @@ func main() {
 		cmd.Proyectos(os.Args[2:])
 	case "secretos":
 		cmd.Secretos(os.Args[2:])
+	case "proxy":
+		cmd.Proxy(os.Args[2:])
 	case "reporte":
 		cmd.Reporte(os.Args[2:])
 	default:

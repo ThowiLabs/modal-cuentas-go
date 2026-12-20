@@ -171,6 +171,19 @@ salen de la API de Modal. `LeerDotenv` sigue el formato de
 python-dotenv (comentarios, `export`, comillas simples y dobles con
 escapes), sin interpolación de variables.
 
+### Tokens proxy
+
+```go
+token, secreto, err := cliente.CrearTokenProxy(ctx, "mi-endpoint")
+tokens, err := cliente.ListarTokensProxy(ctx)      // []modalapi.TokenProxy
+token, err = cliente.BuscarTokenProxy(ctx, "mi-endpoint")
+token, err = cliente.EliminarTokenProxy(ctx, token.ID)
+```
+
+El token se crea sin alcance (sirve para cualquier endpoint con
+Proxy Auth del workspace). El `secreto` solo se conoce al crearlo;
+la API no lo devuelve después.
+
 ### Despliegue remoto
 
 ```go

@@ -8,6 +8,11 @@
   entre cuentas. En la librería: `CrearSecreto`, `ListarSecretos`,
   `BuscarSecreto`, `ActualizarSecreto`, `EliminarSecreto` y
   `LeerDotenv`.
+- Tokens proxy sin el dashboard: `proxy crear [nombre]` crea el par
+  Modal-Key/Modal-Secret para endpoints con Proxy Auth (el secreto
+  se muestra una sola vez), `proxy listar/eliminar` los gestiona
+  entre cuentas. En la librería: `CrearTokenProxy`,
+  `ListarTokensProxy`, `BuscarTokenProxy`, `EliminarTokenProxy`.
 
 - La página de autorización de `cuentas agregar --navegador` ya no
   muestra `Client: Unknown` / `Platform: Unknown`: se manda el

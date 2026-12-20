@@ -73,6 +73,11 @@ func arbolCompletado() []comandoCompletado {
 			{nombre: "actualizar", flags: []string{"--desde-env", "--borrar", "--cuenta", "--auto", "--config", "--json"}},
 			{nombre: "eliminar", flags: []string{"--cuenta", "--auto", "--config", "--si", "--json"}},
 		}},
+		{nombre: "proxy", flags: []string{"--cuenta", "--auto", "--config", "--json"}, hijos: []comandoCompletado{
+			{nombre: "crear", flags: []string{"--cuenta", "--auto", "--config", "--json"}},
+			{nombre: "listar", flags: []string{"--cuenta", "--auto", "--config", "--json"}},
+			{nombre: "eliminar", flags: []string{"--cuenta", "--auto", "--config", "--si", "--json"}},
+		}},
 		{nombre: "reporte", flags: []string{"--config", "--formato", "--salida", "--con-url"}},
 		{nombre: "doctor", flags: []string{"--config", "--json"}},
 		{nombre: "completion", flags: []string{}},

@@ -18,6 +18,7 @@ Use this skill when the user asks to:
 - Deploy and wait until the app's URL answers, instead of testing it by hand.
 - Generate shell completion for bash, zsh, fish, or PowerShell.
 - Create Modal Secrets by importing a `.env` file, and manage them across accounts.
+- Create Proxy Tokens for web endpoints protected with Modal Proxy Auth.
 
 Do not use it for training or inference jobs themselves, or for work that belongs to a desktop GUI.
 
@@ -76,6 +77,9 @@ modal-cuentas-go secretos crear <nombre> [--desde-env RUTA] [--cuenta NOMBRE] [-
 modal-cuentas-go secretos listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
 modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
 modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go proxy crear [nombre] [--cuenta NOMBRE] [--json]
+modal-cuentas-go proxy listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
+modal-cuentas-go proxy eliminar <id|nombre> [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 ```
 
@@ -94,6 +98,7 @@ modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [-
 - **Bulk and live commands (v0.6.0).** `apps detener --todas` and `apps eliminar --todas` act on every app (respecting `--cuenta` when given); without `--si` they only list what they would touch. `apps registros --seguir` polls every 2 s and prints only new log lines (Ctrl+C stops). `apps abrir <app>` opens the app's web URL in the browser (shortcut for `apps url --abrir`).
 - **Completion (v0.6.0).** `completion <bash|zsh|fish|powershell>` prints a static completion script generated from the command tree, plus install instructions. Account names are not completed dynamically.
 - **Secrets.** `secretos crear <nombre> --desde-env .env` imports a dotenv file (python-dotenv format: comments, `export`, quotes) into a Modal Secret, like `modal secret create --from-dotenv`; `CLAVE=VALOR` pairs can be added and win over the file. Without `--sobrescribir` it fails if the secret already exists. `secretos actualizar` sets/changes keys and deletes the ones named with `--borrar` (repeatable), leaving the rest untouched. `secretos listar` covers all accounts unless `--cuenta`/`--auto` narrows it; it shows key names only, never values. `secretos eliminar` without `--si` only shows what it would delete. Create/update/delete resolve one account with the usual precedence.
+- **Proxy tokens.** `proxy crear [nombre]` creates an unscoped Proxy Token (the dashboard's Settings → Proxy Tokens credential for endpoints with Proxy Auth) and prints the `Modal-Key`/`Modal-Secret` pair exactly once — the secret cannot be retrieved later, so save it immediately and never paste it in chat or logs. `proxy listar` covers all accounts unless narrowed. `proxy eliminar <id|nombre>` without `--si` only shows the token; deleting revokes it immediately for anything using it. If several tokens share a name, delete by id.
 - **Starting an app is a rollover** (the Modal CLI has no `start`): it redeploys the same version. **Deleting is a permanent stop**; full removal only happens in the Modal web dashboard.
 - **Deploy in a Modal Sandbox** (defining functions is Python-only in the Modal SDK, so there is no native Go deploy): `proyectos desplegar` runs the real `modal deploy` inside a Modal Sandbox with the Go SDK — no Python CLI on this machine. The sandbox bills runtime to the account.
 - **Prices are not a live API and are not listed here.** Fetch the current GPU prices from Modal's official pricing page whenever they are needed, using whatever browsing or search tool is available, and state the source and date. Credit is always live from the Modal API and never cached.

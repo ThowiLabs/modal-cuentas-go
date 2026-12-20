@@ -47,6 +47,9 @@ modal-cuentas-go secretos crear <nombre> [--desde-env RUTA] [--cuenta NOMBRE] [-
 modal-cuentas-go secretos listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
 modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
 modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
+modal-cuentas-go proxy crear [nombre] [--cuenta NOMBRE] [--json]
+modal-cuentas-go proxy listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
+modal-cuentas-go proxy eliminar <id|nombre> [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
 ```
 
@@ -169,6 +172,7 @@ Esquema por comando (campos fijos en español; los importes son dólares):
 - `proyectos volumenes --json`: `[{"cuenta": "...", "volumen": "...", "id": "...", "creado": "...", "tamano": "16.2 GB", "tamano_bytes": 17400000000, "archivos": 120, "parcial": false}]` (`tamano` solo con `--con-tamano`).
 - `secretos listar --json`: `[{"cuenta": "...", "secreto": "...", "id": "st-...", "claves": ["HF_TOKEN"], "creado": "2026-12-20"}]`. Solo nombres de claves; los valores nunca salen de Modal.
 - `secretos crear/actualizar --json`: el mismo objeto del secreto. `secretos eliminar --json`: el mismo objeto con `ejecutado: true`; sin `--si`, `ejecutado: false` y no se borra nada.
+- `proxy listar --json`: `[{"cuenta": "...", "nombre": "...", "id": "wk-...", "creado": "2026-12-20"}]`. `proxy crear --json` agrega `secreto` (solo esa vez). `proxy eliminar --json`: el objeto con `ejecutado` como en secretos.
 - `reporte --formato json`: el informe completo (crédito, apps y despliegues) en JSON; `--formato csv` lo da en CSV.
 
 
@@ -298,6 +302,24 @@ archivo. Sin `--sobrescribir` falla si el secreto ya existe.
 las demás como están. `eliminar` sin `--si` solo muestra lo que
 borraría. `listar` mira todas las cuentas salvo `--cuenta`/`--auto`.
 Los valores nunca se imprimen: solo nombres de claves.
+
+## Tokens proxy
+
+Proxy Tokens para endpoints web con Proxy Auth (lo que el dashboard
+crea en Settings → Proxy Tokens), sin pasar por el dashboard:
+
+```text
+modal-cuentas-go proxy crear mi-endpoint --cuenta NOMBRE
+modal-cuentas-go proxy listar [--cuenta NOMBRE]
+modal-cuentas-go proxy eliminar mi-endpoint --si
+```
+
+`crear` imprime el par `Modal-Key` / `Modal-Secret` una sola vez:
+hay que guardarlo al momento, porque el secreto no se puede volver
+a ver. El token se crea sin alcance (sirve para cualquier endpoint
+con Proxy Auth del workspace). `eliminar` acepta id o nombre y sin
+`--si` solo muestra lo que borraría; al eliminarlo, lo que lo use
+deja de autenticarse.
 
 ## Completado de shell
 
