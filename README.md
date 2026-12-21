@@ -5,7 +5,7 @@ herramienta, 100% en Go. Consume la API de Modal directamente, sin llamar al
 CLI de Python: ni siquiera el despliegue, que corre en un Sandbox de Modal
 con el SDK de Go (ver "Proyectos y despliegues").
 
-## Comandos (v0.7.1)
+## Comandos (v0.8.0)
 
 ```text
 modal-cuentas-go doctor [--config RUTA] [--json]

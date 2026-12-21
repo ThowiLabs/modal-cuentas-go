@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Sin publicar
+## v0.8.0 (2026-12-20)
 
 - Skill completa: la lista de comandos de la skill, el README y
   `--help` ahora es idéntica y trae todos los comandos con todos
