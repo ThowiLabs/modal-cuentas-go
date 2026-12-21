@@ -22,7 +22,6 @@ type comandoCompletado struct {
 
 // arbolCompletado es el árbol de comandos del CLI.
 func arbolCompletado() []comandoCompletado {
-	cuentaFlags := []string{"--cuenta", "--auto", "--config", "--json"}
 	return []comandoCompletado{
 		{nombre: "cuentas", flags: []string{"--config", "--json"}, hijos: []comandoCompletado{
 			{nombre: "listar", flags: []string{"--config", "--json"}},
@@ -34,7 +33,7 @@ func arbolCompletado() []comandoCompletado {
 			{nombre: "limite", flags: []string{"--config", "--todas", "--json"}},
 			{nombre: "eliminar", flags: []string{"--config", "--si", "--json"}},
 			{nombre: "renombrar", flags: []string{"--config", "--json"}},
-			{nombre: "verificar", flags: cuentaFlags},
+			{nombre: "verificar", flags: []string{"--cuenta", "--config", "--json"}},
 			{nombre: "terminal", flags: []string{"--cuenta", "--config", "--carpeta", "--json"}},
 			{nombre: "sincronizar", flags: []string{"--origen", "--json"}},
 		}},
@@ -55,10 +54,10 @@ func arbolCompletado() []comandoCompletado {
 			{nombre: "url", flags: []string{"--cuenta", "--auto", "--config", "--copiar", "--abrir", "--json"}},
 			{nombre: "abrir", flags: []string{"--cuenta", "--auto", "--config", "--json"}},
 			{nombre: "guardia", flags: []string{"--config", "--json"}, hijos: []comandoCompletado{
-				{nombre: "crear", flags: []string{"--app", "--libre-minimo", "--cuenta", "--intervalo", "--hook", "--espera", "--espera-maxima"}},
-				{nombre: "start", flags: []string{"--config", "--primer-plano"}},
-				{nombre: "estado", flags: []string{"--config"}},
-				{nombre: "detener", flags: []string{"--config"}},
+				{nombre: "crear", flags: []string{"--app", "--libre-minimo", "--cuenta", "--intervalo", "--hook", "--espera", "--espera-maxima", "--hook-timeout", "--abortar-si-hook-falla", "--salida", "--json"}},
+				{nombre: "start", flags: []string{"--config", "--config-cuentas", "--cuenta", "--primer-plano", "--json"}},
+				{nombre: "estado", flags: []string{"--config", "--json"}},
+				{nombre: "detener", flags: []string{"--config", "--json"}},
 			}},
 		}},
 		{nombre: "proyectos", flags: []string{"--config", "--json"}, hijos: []comandoCompletado{
@@ -78,7 +77,7 @@ func arbolCompletado() []comandoCompletado {
 			{nombre: "listar", flags: []string{"--cuenta", "--auto", "--config", "--json"}},
 			{nombre: "eliminar", flags: []string{"--cuenta", "--auto", "--config", "--si", "--json"}},
 		}},
-		{nombre: "reporte", flags: []string{"--config", "--formato", "--salida", "--con-url"}},
+		{nombre: "reporte", flags: []string{"--config", "--formato", "--salida", "--presupuesto", "--con-url"}},
 		{nombre: "doctor", flags: []string{"--config", "--json"}},
 		{nombre: "completion", flags: []string{}},
 	}

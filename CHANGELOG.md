@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## Sin publicar
+
+- Skill completa: la lista de comandos de la skill, el README y
+  `--help` ahora es idéntica y trae todos los comandos con todos
+  sus flags (50 líneas, 61 flags verificados contra el código);
+  el README ganó los comandos que le faltaban (doctor, completion,
+  cuentas usar/modo, apps abrir, --todas...). La skill lleva
+  frontmatter para que los agentes la descubran, y el árbol de
+  completion ganó los flags de guardia y `reporte --presupuesto`.
+
 ## v0.7.1 (2026-12-20)
 
 - Apps activas de un vistazo: `apps listar --activas` (deployed o

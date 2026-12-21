@@ -1,3 +1,8 @@
+---
+name: modal-cuentas-go
+description: Manage multiple Modal accounts with the modal-cuentas-go CLI (static Go binary, no Python Modal CLI): live credit across accounts, list/filter apps (active, running tasks, state, per-account summary), start/stop/delete apps, deploy projects, GPU price and hours estimates, per-account spending limits and alarms, guard that stops an app when free credit runs low, Modal Secrets imported from .env, Proxy Tokens for Proxy Auth endpoints, doctor diagnostics, JSON/CSV reports, and shell completion. Load it whenever the user mentions Modal accounts, credit, apps, deploys, secrets, or proxy tokens.
+---
+
 # modal-cuentas-go CLI
 
 Manage multiple Modal accounts from one static, portable Go binary: list accounts, check live credit across all of them, list and control apps, deploy projects, and estimate GPU hours — without the Python Modal CLI.
@@ -32,61 +37,63 @@ Do not use it for training or inference jobs themselves, or for work that belong
 ## Commands (v0.7.1)
 
 ```sh
-modal-cuentas-go doctor [--json]
+modal-cuentas-go doctor [--config RUTA] [--json]
 modal-cuentas-go completion <bash|zsh|fish|powershell>
-modal-cuentas-go cuentas listar [--json]
-modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--activo] [--forzar] [--json]
-modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--activo] [--json]
-modal-cuentas-go cuentas activa <nombre> [--json]
-modal-cuentas-go cuentas usar <nombre> [--json]
-modal-cuentas-go cuentas modo [auto|manual] [--json]
-modal-cuentas-go cuentas eliminar <nombre> [--si] [--json]
-modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--json]
-modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--json]
-modal-cuentas-go cuentas terminal [--cuenta NOMBRE] [--carpeta RUTA] [--json]
+modal-cuentas-go cuentas listar [--config RUTA] [--json]
+modal-cuentas-go cuentas agregar <nombre> --token-id ID --token-secret SECRETO [--config RUTA] [--sin-verificar] [--activo] [--forzar] [--json]
+modal-cuentas-go cuentas agregar --navegador [--nombre NOMBRE] [--expira 7d] [--config RUTA] [--activo] [--json]
+modal-cuentas-go cuentas activa <nombre> [--config RUTA] [--json]
+modal-cuentas-go cuentas usar <nombre> [--config RUTA] [--json]
+modal-cuentas-go cuentas modo [auto|manual] [--config RUTA] [--json]
+modal-cuentas-go cuentas eliminar <nombre> [--config RUTA] [--si] [--json]
+modal-cuentas-go cuentas renombrar <viejo> <nuevo> [--config RUTA] [--json]
+modal-cuentas-go cuentas verificar [--cuenta NOMBRE] [--config RUTA] [--json]
+modal-cuentas-go cuentas terminal [--cuenta NOMBRE] [--config RUTA] [--carpeta RUTA] [--json]
 modal-cuentas-go cuentas sincronizar [--origen RUTA] [--json]
-modal-cuentas-go cuentas sin-uso [--json]
+modal-cuentas-go cuentas sin-uso [--config RUTA] [--presupuesto USD] [--json]
 modal-cuentas-go cuentas limite <cuenta> <monto> [--config RUTA] [--json]
 modal-cuentas-go cuentas limite --todas <monto> [--config RUTA] [--json]
-modal-cuentas-go credito [--cuenta NOMBRE] [--config RUTA] [--presupuesto USD] [--json] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar]
-modal-cuentas-go credito historial [--dias N] [--local] [--json]
-modal-cuentas-go credito guardar [--json]
+modal-cuentas-go cuentas limite [--config RUTA] [--json]
+modal-cuentas-go credito [--cuenta NOMBRE] [--auto] [--config RUTA] [--presupuesto USD] [--total] [--alarma-cuenta USD] [--alarma-total USD] [--guardar] [--json]
+modal-cuentas-go credito historial [--cuenta NOMBRE] [--auto] [--config RUTA] [--dias N] [--local] [--json]
+modal-cuentas-go credito guardar [--cuenta NOMBRE] [--auto] [--config RUTA] [--presupuesto USD] [--json]
 modal-cuentas-go precios [--actualizar] [--json]
 modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
-modal-cuentas-go apps listar [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--resumen] [--con-url] [--json]
-modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--con-url] [--json]
-modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
-modal-cuentas-go apps detener --todas [--cuenta NOMBRE] [--si] [--json]
-modal-cuentas-go apps eliminar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
-modal-cuentas-go apps eliminar --todas [--cuenta NOMBRE] [--si] [--json]
-modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
-modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--horas N] [--json]
-modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--funcion NOMBRE] [--limite N] [--horas N] [--seguir] [--json]
-modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--copiar] [--abrir] [--json]
-modal-cuentas-go apps abrir <id|nombre> [--cuenta NOMBRE] [--json]
-modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50 [--cuenta NOMBRE] [--intervalo 60] [--hook RUTA] [--espera 30] [--espera-maxima 60]
-modal-cuentas-go apps guardia start --config RUTA [--primer-plano]
-modal-cuentas-go apps guardia estado --config RUTA
-modal-cuentas-go apps guardia detener --config RUTA
-modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--gpu GPU] [--horas N] [--seco] [--solo-uno] [--sin-guardian] [--sin-esperar] [--espera-segundos N] [--json]
-modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--auto] [--gpu GPU] [--horas N] [--json]
+modal-cuentas-go apps listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--activas] [--con-tareas] [--estado ESTADO] [--resumen] [--con-url] [--json]
+modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--auto] [--config RUTA] [--activas] [--con-tareas] [--estado ESTADO] [--con-url] [--json]
+modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--auto] [--config RUTA] [--si] [--json]
+modal-cuentas-go apps detener --todas [--cuenta NOMBRE] [--auto] [--config RUTA] [--si] [--json]
+modal-cuentas-go apps eliminar <id|nombre>... [--cuenta NOMBRE] [--auto] [--config RUTA] [--si] [--json]
+modal-cuentas-go apps eliminar --todas [--cuenta NOMBRE] [--auto] [--config RUTA] [--si] [--json]
+modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--auto] [--config RUTA] [--si] [--json]
+modal-cuentas-go apps metricas <id|nombre> [--cuenta NOMBRE] [--auto] [--config RUTA] [--horas N] [--json]
+modal-cuentas-go apps registros <id|nombre> [--cuenta NOMBRE] [--auto] [--config RUTA] [--funcion NOMBRE] [--limite N] [--horas N] [--seguir] [--json]
+modal-cuentas-go apps url <id|nombre> [--cuenta NOMBRE] [--auto] [--config RUTA] [--copiar] [--abrir] [--json]
+modal-cuentas-go apps abrir <id|nombre> [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
+modal-cuentas-go apps guardia crear --app <nombre-o-id> --libre-minimo 0.50 [--cuenta NOMBRE] [--intervalo 60] [--hook RUTA] [--espera 30] [--espera-maxima 60] [--hook-timeout 120] [--abortar-si-hook-falla] [--salida RUTA] [--json]
+modal-cuentas-go apps guardia start --config RUTA [--config-cuentas RUTA] [--cuenta NOMBRE] [--primer-plano] [--json]
+modal-cuentas-go apps guardia estado --config RUTA [--json]
+modal-cuentas-go apps guardia detener --config RUTA [--json]
+modal-cuentas-go proyectos desplegar <archivo.py|carpeta> [--cuenta NOMBRE | --cuentas A,B | --auto] [--config RUTA] [--gpu GPU] [--horas N] [--sin-verificacion-credito] [--seco] [--solo-uno] [--sin-guardian] [--sin-esperar] [--espera-segundos N] [--json]
+modal-cuentas-go proyectos estimar <archivo.py|carpeta> [--cuenta NOMBRE] [--auto] [--config RUTA] [--gpu GPU] [--horas N] [--presupuesto USD] [--json]
 modal-cuentas-go proyectos listar [--json]
 modal-cuentas-go proyectos listar --escanear <carpeta> [--profundidad N] [--json]
-modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--con-tamano] [--json]
-modal-cuentas-go secretos crear <nombre> [--desde-env RUTA] [--cuenta NOMBRE] [--sobrescribir] [--json] [CLAVE=VALOR...]
+modal-cuentas-go proyectos volumenes [--cuenta NOMBRE] [--auto] [--config RUTA] [--con-tamano] [--json]
+modal-cuentas-go secretos crear <nombre> [--desde-env RUTA] [--sobrescribir] [--cuenta NOMBRE] [--auto] [--config RUTA] [--json] [CLAVE=VALOR...]
 modal-cuentas-go secretos listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
-modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--json] [CLAVE=VALOR...]
-modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--si] [--json]
-modal-cuentas-go proxy crear [nombre] [--cuenta NOMBRE] [--json]
+modal-cuentas-go secretos actualizar <nombre> [--desde-env RUTA] [--borrar CLAVE] [--cuenta NOMBRE] [--auto] [--config RUTA] [--json] [CLAVE=VALOR...]
+modal-cuentas-go secretos eliminar <nombre> [--cuenta NOMBRE] [--auto] [--config RUTA] [--si] [--json]
+modal-cuentas-go proxy crear [nombre] [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
 modal-cuentas-go proxy listar [--cuenta NOMBRE] [--auto] [--config RUTA] [--json]
-modal-cuentas-go proxy eliminar <id|nombre> [--cuenta NOMBRE] [--si] [--json]
-modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--con-url]
+modal-cuentas-go proxy eliminar <id|nombre> [--cuenta NOMBRE] [--auto] [--config RUTA] [--si] [--json]
+modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [--presupuesto USD] [--con-url]
 ```
 
 ## Rules
 
 - **Read first, act second.** `credito`, `apps listar`, `apps buscar`, `precios`, and `horas` are read-only and safe to run any time. To check whether anything is running anywhere: `apps listar --con-tareas` (containers running right now) or `apps listar --activas` (deployed/detached, even with 0 tasks); `apps listar --resumen` gives per-account counts (total, activas, con_tareas, detenidas). `--estado <estado>` filters by exact state; filters combine with AND and also work on `apps buscar`.
 - **Never stop, start, or deploy without the user's explicit order for that action.** Without `--si`, stop/start commands resolve the app and touch nothing.
+- **Adding accounts:** `cuentas agregar <nombre> --token-id ... --token-secret ...` verifies the new token against the API before saving (`--sin-verificar` skips that; `--forzar` overwrites an existing account, `--activo` makes it the active one). `cuentas agregar --navegador` runs the browser token flow instead (the authorization page identifies as the official Modal CLI); `--nombre` and `--expira 7d` control the created token. `cuentas limite` with no arguments lists the current per-account limits; `cuentas sin-uso` lists accounts with (almost) no spend, honoring `--presupuesto`.
 - **Alarms:** `--alarma-cuenta N` warns when any account's usable credit falls below N; `--alarma-total N` warns when the total usable credit falls below N. The same limits can live in an `[alarmas]` section of the config file.
 - **History:** `credito guardar` saves the current totals next to the binary; `credito historial --local` reads the saved history instead of the API.
 - **App URL:** `apps url --copiar` copies the URL to the clipboard; `apps url --abrir` opens it in the browser.
@@ -103,7 +110,7 @@ modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [-
 - **Deploy in a Modal Sandbox** (defining functions is Python-only in the Modal SDK, so there is no native Go deploy): `proyectos desplegar` runs the real `modal deploy` inside a Modal Sandbox with the Go SDK — no Python CLI on this machine. The sandbox bills runtime to the account.
 - **Prices are not a live API and are not listed here.** Fetch the current GPU prices from Modal's official pricing page whenever they are needed, using whatever browsing or search tool is available, and state the source and date. Credit is always live from the Modal API and never cached.
 - **JSON output:** every command accepts `--json`. With it, stdout is valid JSON only (errors go to stderr); exit 0 on success, 1 on error, 2 on bad usage. Use it whenever a script consumes the output.
-- **Guard:** `apps guardia crear` writes a JSON config (app, optional account, free-credit threshold, check interval, optional pre-shutdown hook, grace wait and hard-stop wait). `apps guardia start --config RUTA` runs it in the background (or in the foreground with `--primer-plano` for debugging); `estado` reports whether it is running, the app it watches, the last free credit read and whether it already fired; `detener` stops the guard without touching the app. When free credit falls to the threshold the guard runs the hook (context in `MODAL_CUENTAS_APP_ID`, `MODAL_CUENTAS_APP_URL`, `MODAL_CUENTAS_CUENTA`, `MODAL_CUENTAS_CREDITO_LIBRE`, `MODAL_CUENTAS_UMBRAL`), waits the grace seconds, then force-stops the app through the Modal API if it is still up. The guard never restarts the app. If credit is already below the threshold at start, it warns and exits without stopping anything; if the app is already stopped, it warns and exits; a failed credit read never stops the app. **The guard does not survive restarts** — if the machine reboots, relaunch it with `apps guardia start`; whoever installs it handles persistence with their own service or scheduler. Never create scheduled tasks or services for the guard.
+- **Guard:** `apps guardia crear` writes a JSON config (app, optional account, free-credit threshold, check interval, optional pre-shutdown hook, grace wait and hard-stop wait). `--hook-timeout N` caps the hook (default 120 s); if the hook fails or times out the app is stopped anyway, unless `--abortar-si-hook-falla` is set (then it retries next interval). `--salida RUTA` chooses where the config JSON is written. `apps guardia start --config RUTA` runs it in the background (or in the foreground with `--primer-plano` for debugging); `estado` reports whether it is running, the app it watches, the last free credit read and whether it already fired; `detener` stops the guard without touching the app. When free credit falls to the threshold the guard runs the hook (context in `MODAL_CUENTAS_APP_ID`, `MODAL_CUENTAS_APP_URL`, `MODAL_CUENTAS_CUENTA`, `MODAL_CUENTAS_CREDITO_LIBRE`, `MODAL_CUENTAS_UMBRAL`), waits the grace seconds, then force-stops the app through the Modal API if it is still up. The guard never restarts the app. If credit is already below the threshold at start, it warns and exits without stopping anything; if the app is already stopped, it warns and exits; a failed credit read never stops the app. **The guard does not survive restarts** — if the machine reboots, relaunch it with `apps guardia start`; whoever installs it handles persistence with their own service or scheduler. Never create scheduled tasks or services for the guard.
 - **Verify after every write action** with `apps listar` (expect `stopped`, 0 tasks) or the deploy URL's `/health` endpoint (expect 200).
 - **Never print, copy, or store a token.** If a command fails with 401, check the config path first, then re-link the account; do not paste credentials in chat.
 
