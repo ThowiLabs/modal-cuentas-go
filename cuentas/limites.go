@@ -71,7 +71,12 @@ func (l Limites) Para(nombre string) float64 {
 	if monto, ok := l.PorCuenta[nombre]; ok && monto > 0 {
 		return monto
 	}
-	return l.PorDefecto
+	if l.PorDefecto > 0 {
+		return l.PorDefecto
+	}
+	// Limites{} sin configurar: el limite por defecto, para que
+	// quien usa la libreria no tenga que construirlo a mano.
+	return LimitePorDefecto
 }
 
 // Origen dice de donde sale el limite efectivo de una cuenta:

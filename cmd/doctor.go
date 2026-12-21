@@ -7,14 +7,10 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"net"
 	"os"
 	"runtime"
-	"sort"
 	"strings"
-	"time"
 
-	"github.com/ThowiLabs/modal-cuentas-go/costos"
 	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
 	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
@@ -92,91 +88,9 @@ func Doctor(args []string) {
 		agregar(rev.Nombre, rev.Estado, rev.Detalle)
 	}
 
-	// 3-5. Revisiones por cuenta (solo si hay perfiles).
-	if len(lista) > 0 {
-		// 3. Tokens vivos (InfoToken).
-		resultadosToken := enParalelo(lista, func(ctx context.Context, p cuentas.Perfil) (*modalapi.InfoToken, error) {
-			cliente, err := cliente(ctx, p)
-			if err != nil {
-				return nil, err
-			}
-			defer cliente.Cerrar()
-			return cliente.InfoToken(ctx)
-		})
-		var fallos []string
-		for _, r := range resultadosToken {
-			if r.Error != nil {
-				fallos = append(fallos, fmt.Sprintf("%s: %v", r.Perfil.Nombre, r.Error))
-			}
-		}
-		if len(fallos) == 0 {
-			agregar("Tokens", "ok", fmt.Sprintf("%d cuentas con token vivo", len(lista)))
-		} else {
-			agregar("Tokens", "error", fmt.Sprintf("%d de %d tokens fallan: %s", len(fallos), len(lista), strings.Join(fallos, "; ")))
-		}
-
-		// 4. Crédito por cuenta.
-		resultadosCredito := resumenes(lista)
-		var sinUsable []string
-		var fallosCredito []string
-		var gastadoTotal, usableTotal float64
-		for _, r := range resultadosCredito {
-			if r.Error != nil {
-				fallosCredito = append(fallosCredito, fmt.Sprintf("%s: %v", r.Perfil.Nombre, r.Error))
-				continue
-			}
-			usable := costos.UsableConLimite(r.Valor.Gastado, limites.Para(r.Perfil.Nombre))
-			gastadoTotal += r.Valor.Gastado
-			usableTotal += usable
-			if usable == 0 {
-				sinUsable = append(sinUsable, r.Perfil.Nombre)
-			}
-		}
-		detalleCredito := fmt.Sprintf("%d cuentas, gastado %s, usable %s (presupuesto %s por cuenta)", len(lista), dinero(gastadoTotal), dinero(usableTotal), dinero(presupuesto))
-		switch {
-		case len(fallosCredito) > 0:
-			agregar("Crédito", "error", detalleCredito+"; sin consultar: "+strings.Join(fallosCredito, "; "))
-		case len(sinUsable) > 0:
-			agregar("Crédito", "aviso", detalleCredito+"; sin crédito usable: "+strings.Join(sinUsable, ", "))
-		default:
-			agregar("Crédito", "ok", detalleCredito)
-		}
-
-		// 5. Contenedores corriendo (apps con Tareas > 0).
-		resultadosApps := listarAppsTodas(lista, false)
-		var corriendo []string
-		var fallosApps []string
-		nTareas := 0
-		for _, r := range resultadosApps {
-			if r.Error != nil {
-				fallosApps = append(fallosApps, fmt.Sprintf("%s: %v", r.Perfil.Nombre, r.Error))
-				continue
-			}
-			for _, app := range r.Valor.apps {
-				if app.Tareas > 0 {
-					nTareas += int(app.Tareas)
-					corriendo = append(corriendo, fmt.Sprintf("%s/%s (%d tareas)", r.Perfil.Nombre, app.Nombre, app.Tareas))
-				}
-			}
-		}
-		switch {
-		case len(fallosApps) > 0:
-			agregar("Contenedores", "error", "no se pudieron listar las apps: "+strings.Join(fallosApps, "; "))
-		case len(corriendo) > 0:
-			sort.Strings(corriendo)
-			agregar("Contenedores", "aviso", fmt.Sprintf("%d tareas corriendo en %d apps: %s", nTareas, len(corriendo), strings.Join(corriendo, ", ")))
-		default:
-			agregar("Contenedores", "ok", "ninguna tarea corriendo")
-		}
-	}
-
-	// 6. Conectividad.
-	conn, err := net.DialTimeout("tcp", "api.modal.com:443", 5*time.Second)
-	if err != nil {
-		agregar("Conectividad", "error", fmt.Sprintf("no se pudo conectar a api.modal.com:443: %v", err))
-	} else {
-		conn.Close()
-		agregar("Conectividad", "ok", "api.modal.com:443 responde")
+	// 3-6. Tokens, crédito, contenedores y conectividad (libreria).
+	for _, rev := range modalapi.RevisionesCuentas(context.Background(), lista, limites, presupuesto) {
+		agregar(rev.Nombre, rev.Estado, rev.Detalle)
 	}
 
 	// 7. Versión.

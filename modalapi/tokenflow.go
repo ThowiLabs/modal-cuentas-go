@@ -99,12 +99,43 @@ type ResultadoToken struct {
 // FlujoToken es el estado del flujo `token new` en curso.
 type FlujoToken struct {
 	stub       pb.ModalClientClient
+	conn       *grpc.ClientConn // nil si el stub lo aporto quien llama
 	flowID     string
 	origenWeb  string
 	esperaSec  string
 	mu         sync.Mutex
 	expiracion uint32
 	servidor   *http.Server
+}
+
+// IniciarLogin es el login en una llamada: conecta en anonimo, crea
+// el flujo y devuelve la URL de autorizacion (y el codigo, si lo
+// hay) para mostrarla donde sea (navegador, panel web, QR). Luego
+// flujo.Esperar(ctx) bloquea hasta que el usuario autoriza y
+// devuelve el token nuevo, listo para guardar donde sea (toml, DB).
+// expiracion es "" (maxima del workspace) o "30m"/"12h"/"7d"/"90d".
+//
+// Ojo: como el CLI oficial, el flujo levanta un servidor en
+// 127.0.0.1 que la pagina de autorizacion consulta desde el
+// navegador del usuario; funciona cuando este proceso corre en la
+// misma maquina que el navegador (panel local). En un servidor
+// remoto la pagina no alcanza ese 127.0.0.1.
+func IniciarLogin(ctx context.Context, expiracion string) (flujo *FlujoToken, url string, codigo string, err error) {
+	segundos, err := ParseExpiracion(expiracion)
+	if err != nil {
+		return nil, "", "", err
+	}
+	stub, conn, err := DialAnonimo(ctx)
+	if err != nil {
+		return nil, "", "", err
+	}
+	flujo, url, codigo, err = IniciarFlujo(ctx, stub, segundos, nil)
+	if err != nil {
+		_ = conn.Close()
+		return nil, "", "", err
+	}
+	flujo.conn = conn
+	return flujo, url, codigo, nil
 }
 
 // IniciarFlujo crea el flujo: levanta el servidor local, pide
@@ -165,6 +196,9 @@ func (f *FlujoToken) Esperar(ctx context.Context) (*ResultadoToken, error) {
 	defer func() {
 		if f.servidor != nil {
 			_ = f.servidor.Close()
+		}
+		if f.conn != nil {
+			_ = f.conn.Close()
 		}
 	}()
 	for {

@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/ThowiLabs/modal-cuentas-go/cuentas"
-	"github.com/ThowiLabs/modal-cuentas-go/internal/guardia"
+	"github.com/ThowiLabs/modal-cuentas-go/guardia"
 	"github.com/ThowiLabs/modal-cuentas-go/modalapi"
 )
 
