@@ -53,8 +53,8 @@ modal-cuentas-go credito historial [--dias N] [--local] [--json]
 modal-cuentas-go credito guardar [--json]
 modal-cuentas-go precios [--actualizar] [--json]
 modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
-modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
-modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url] [--json]
+modal-cuentas-go apps listar [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--resumen] [--con-url] [--json]
+modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--con-url] [--json]
 modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go apps detener --todas [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go apps eliminar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
@@ -85,7 +85,7 @@ modal-cuentas-go reporte [--config RUTA] [--formato json|csv] [--salida RUTA] [-
 
 ## Rules
 
-- **Read first, act second.** `credito`, `apps listar`, `apps buscar`, `precios`, and `horas` are read-only and safe to run any time.
+- **Read first, act second.** `credito`, `apps listar`, `apps buscar`, `precios`, and `horas` are read-only and safe to run any time. To check whether anything is running anywhere: `apps listar --con-tareas` (containers running right now) or `apps listar --activas` (deployed/detached, even with 0 tasks); `apps listar --resumen` gives per-account counts (total, activas, con_tareas, detenidas). `--estado <estado>` filters by exact state; filters combine with AND and also work on `apps buscar`.
 - **Never stop, start, or deploy without the user's explicit order for that action.** Without `--si`, stop/start commands resolve the app and touch nothing.
 - **Alarms:** `--alarma-cuenta N` warns when any account's usable credit falls below N; `--alarma-total N` warns when the total usable credit falls below N. The same limits can live in an `[alarmas]` section of the config file.
 - **History:** `credito guardar` saves the current totals next to the binary; `credito historial --local` reads the saved history instead of the API.

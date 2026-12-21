@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## Sin publicar
+
+- Apps activas de un vistazo: `apps listar --activas` (deployed o
+  detached), `--con-tareas` (contenedores corriendo ahora),
+  `--estado <estado>` y `--resumen` (conteos por cuenta); los
+  filtros también valen en `apps buscar` y se combinan. El JSON de
+  apps ahora trae `activa`, `descripcion`, `creado`, `detenido` y
+  `servidores`. En la librería: `App.Activa()`,
+  `ListarAppsActivas` y `ListarAppsDeCuentas` (varias cuentas en
+  paralelo, con error por cuenta).
+
 ## v0.7.0 (2026-12-20)
 
 Secretos desde .env, tokens proxy y la página de autorización como

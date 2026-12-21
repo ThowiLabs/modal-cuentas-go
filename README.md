@@ -26,8 +26,8 @@ modal-cuentas-go precios [--actualizar] [--json]
 modal-cuentas-go horas <gpu> [--cuenta NOMBRE] [--config RUTA] [--json]
 modal-cuentas-go credito historial [--dias N] [--local] [--json]
 modal-cuentas-go credito guardar [--json]
-modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]
-modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--con-url] [--json]
+modal-cuentas-go apps listar [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--resumen] [--con-url] [--json]
+modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--con-url] [--json]
 modal-cuentas-go apps detener <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go apps eliminar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
 modal-cuentas-go apps iniciar <id|nombre>... [--cuenta NOMBRE] [--si] [--json]
@@ -159,7 +159,7 @@ Esquema por comando (campos fijos en español; los importes son dólares):
 - `credito guardar --json`: `{"guardadas": 2, "archivo": "..."}`.
 - `precios --json`: `[{"gpu": "L4", "gpu_por_hora": 0.8, "total_por_hora": 1.12, "gpu_por_segundo": 0.000222}]`.
 - `horas L4 --json`: `[{"cuenta": "...", "gastado": 3.53, "limite": 29, "usable": 25.47, "horas": 22.7}]`.
-- `apps listar --json` y `apps buscar --json`: `[{"cuenta": "...", "app": "...", "id": "...", "estado": "...", "tareas": 0, "urls": [...], "funciones": [...]}]`.
+- `apps listar --json` y `apps buscar --json`: `[{"cuenta": "...", "app": "...", "id": "...", "estado": "...", "activa": true, "tareas": 0, "descripcion": "...", "creado": "2026-12-20T00:00:00Z", "detenido": "...", "urls": [...], "funciones": [...], "servidores": [...]}]` (los campos vacíos se omiten). `apps listar --resumen --json`: `[{"cuenta": "...", "total": 5, "activas": 2, "con_tareas": 1, "detenidas": 3}]`.
 - `apps detener --json`: `{"detenidas": [{"cuenta": "...", "app": "...", "id": "...", "estado": "...", "tareas": 0, "ejecutado": true}], "no_encontradas": ["..."]}`. Sin `--si` solo muestra lo que detendría (`ejecutado: false`).
 - `apps eliminar --json`: igual, con `eliminadas`. Eliminar detiene la app de forma permanente (no hay `app delete` en la API); el borrado total es en el dashboard de Modal.
 - `apps iniciar --json`: igual, con `iniciadas`, y cada item con `url` cuando se inició.
@@ -271,7 +271,10 @@ una sola cuenta con `--cuenta`.
 ## Apps
 
 `apps listar` es el inventario unico de todas las cuentas (cuenta, estado,
-URL con `--con-url`). `apps buscar <texto>` encuentra una app por nombre
+URL con `--con-url`). Filtros combinables: `--activas` (deployed o
+detached), `--con-tareas` (contenedores corriendo ahora) y
+`--estado <estado>`; con `--resumen` solo da los conteos por cuenta
+(total, activas, con tareas, detenidas). `apps buscar <texto>` encuentra una app por nombre
 sin saber en que cuenta esta. `apps detener` e `apps iniciar` aceptan
 varias apps a la vez; `apps detener --todas` y `apps eliminar --todas`
 actúan sobre todas (respetan `--cuenta` y `--auto`), y sin `--si` solo

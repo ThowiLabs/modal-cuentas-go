@@ -20,13 +20,75 @@ import (
 
 // appJSON es la forma en JSON de una app (apps listar y apps buscar).
 type appJSON struct {
-	Cuenta    string   `json:"cuenta"`
-	App       string   `json:"app"`
-	ID        string   `json:"id"`
-	Estado    string   `json:"estado"`
-	Tareas    int32    `json:"tareas"`
-	URLs      []string `json:"urls,omitempty"`
-	Funciones []string `json:"funciones,omitempty"`
+	Cuenta      string   `json:"cuenta"`
+	App         string   `json:"app"`
+	ID          string   `json:"id"`
+	Estado      string   `json:"estado"`
+	Activa      bool     `json:"activa"`
+	Tareas      int32    `json:"tareas"`
+	Descripcion string   `json:"descripcion,omitempty"`
+	Creado      string   `json:"creado,omitempty"`
+	Detenido    string   `json:"detenido,omitempty"`
+	URLs        []string `json:"urls,omitempty"`
+	Funciones   []string `json:"funciones,omitempty"`
+	Servidores  []string `json:"servidores,omitempty"`
+}
+
+// appAJSON convierte una app de la libreria a su forma JSON.
+func appAJSON(cuenta string, app modalapi.App, urls []string) appJSON {
+	item := appJSON{
+		Cuenta: cuenta, App: app.Nombre, ID: app.ID,
+		Estado: app.Estado, Activa: app.Activa(), Tareas: app.Tareas,
+		Descripcion: app.Descripcion, URLs: urls,
+		Funciones: app.Funciones, Servidores: app.Servidores,
+	}
+	if !app.Creado.IsZero() {
+		item.Creado = app.Creado.Format(time.RFC3339)
+	}
+	if app.Detenido != nil {
+		item.Detenido = app.Detenido.Format(time.RFC3339)
+	}
+	return item
+}
+
+// filtroApps son los filtros de apps listar/buscar. Se combinan con
+// Y: una app pasa si cumple todos los que se pidieron.
+type filtroApps struct {
+	activas   bool
+	conTareas bool
+	estado    string
+}
+
+func (f filtroApps) pasa(app modalapi.App) bool {
+	if f.activas && !app.Activa() {
+		return false
+	}
+	if f.conTareas && app.Tareas == 0 {
+		return false
+	}
+	if f.estado != "" && app.Estado != f.estado {
+		return false
+	}
+	return true
+}
+
+// registrarFiltrosApps anade --activas, --con-tareas y --estado a un
+// FlagSet y devuelve el filtro que se rellena al parsear.
+func registrarFiltrosApps(fs *flag.FlagSet) *filtroApps {
+	f := &filtroApps{}
+	fs.BoolVar(&f.activas, "activas", false, "solo apps activas (deployed o detached)")
+	fs.BoolVar(&f.conTareas, "con-tareas", false, "solo apps con contenedores corriendo ahora (tareas > 0)")
+	fs.StringVar(&f.estado, "estado", "", "solo apps en este estado (deployed, stopped, detached, ...)")
+	return f
+}
+
+// resumenAppsJSON es un item de `apps listar --resumen --json`.
+type resumenAppsJSON struct {
+	Cuenta    string `json:"cuenta"`
+	Total     int    `json:"total"`
+	Activas   int    `json:"activas"`
+	ConTareas int    `json:"con_tareas"`
+	Detenidas int    `json:"detenidas"`
 }
 
 // appAccionJSON es un item de `apps detener --json` y de
@@ -141,32 +203,59 @@ func listarAppsTodas(lista []cuentas.Perfil, conURL bool) []resultado[appsDeCuen
 }
 
 // appsListar muestra todas las apps de todas las cuentas (o de una
-// cuenta), con su estado y su URL web cuando la tiene.
+// cuenta), con su estado y su URL web cuando la tiene. Con
+// --activas, --con-tareas o --estado filtra; con --resumen solo da
+// los conteos por cuenta.
 func appsListar(args []string) {
 	fs := flag.NewFlagSet("apps listar", flag.ExitOnError)
 	cuenta := fs.String("cuenta", "", "listar solo esta cuenta")
 	autoFlag := fs.Bool("auto", false, "listar solo la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conURL := fs.Bool("con-url", false, "resolver tambien la URL web de cada app (mas llamadas a la API)")
+	filtro := registrarFiltrosApps(fs)
+	resumen := fs.Bool("resumen", false, "solo conteos por cuenta: total, activas, con tareas y detenidas")
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps listar [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps listar [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--resumen] [--con-url] [--json]")
+		fmt.Fprintln(os.Stderr, "Todas las apps de todas las cuentas con su estado. Activa = deployed o detached; con tareas = contenedores corriendo ahora.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
+	filtro.estado = strings.ToLower(strings.TrimSpace(filtro.estado))
 
-	lista, _, ruta, err := perfiles(*config)
-	if err != nil {
-		salirError(err)
-	}
-	limites, err := cuentas.LeerLimites(ruta)
-	if err != nil {
-		limites = cuentas.Limites{PorDefecto: cuentas.LimitePorDefecto, PorCuenta: map[string]float64{}}
-	}
-	lista, err = filtrarCuentas(lista, ruta, limites, opcionesCuenta{cuenta: *cuenta, auto: *autoFlag}, 0)
-	if err != nil {
-		salirError(err)
-	}
+	lista := cuentasListado(*config, *cuenta, *autoFlag)
 	resultados := listarAppsTodas(lista, *conURL)
+
+	if *resumen {
+		salida := []resumenAppsJSON{}
+		for _, r := range resultados {
+			if r.Error != nil {
+				fmt.Fprintf(os.Stderr, "%-28s error: %v\n", r.Perfil.Nombre, r.Error)
+				continue
+			}
+			item := resumenAppsJSON{Cuenta: r.Perfil.Nombre, Total: len(r.Valor.apps)}
+			for _, app := range r.Valor.apps {
+				if app.Activa() {
+					item.Activas++
+				}
+				if app.Tareas > 0 {
+					item.ConTareas++
+				}
+				if app.Estado == "stopped" {
+					item.Detenidas++
+				}
+			}
+			salida = append(salida, item)
+		}
+		if *enJSON {
+			imprimirJSON(salida)
+			return
+		}
+		fmt.Printf("%-28s %6s %8s %11s %10s\n", "CUENTA", "TOTAL", "ACTIVAS", "CON TAREAS", "DETENIDAS")
+		for _, item := range salida {
+			fmt.Printf("%-28s %6d %8d %11d %10d\n", item.Cuenta, item.Total, item.Activas, item.ConTareas, item.Detenidas)
+		}
+		return
+	}
 
 	if *enJSON {
 		salida := []appJSON{}
@@ -176,18 +265,13 @@ func appsListar(args []string) {
 				continue
 			}
 			for _, app := range r.Valor.apps {
-				salida = append(salida, appJSON{
-					Cuenta: r.Perfil.Nombre, App: app.Nombre, ID: app.ID,
-					Estado: app.Estado, Tareas: app.Tareas,
-					URLs: r.Valor.urls[app.ID], Funciones: app.Funciones,
-				})
+				if !filtro.pasa(app) {
+					continue
+				}
+				salida = append(salida, appAJSON(r.Perfil.Nombre, app, r.Valor.urls[app.ID]))
 			}
 		}
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(salida); err != nil {
-			salirError(err)
-		}
+		imprimirJSON(salida)
 		return
 	}
 
@@ -198,6 +282,9 @@ func appsListar(args []string) {
 			continue
 		}
 		for _, app := range r.Valor.apps {
+			if !filtro.pasa(app) {
+				continue
+			}
 			url := strings.Join(r.Valor.urls[app.ID], " ")
 			fmt.Printf("%-28s %-32s %-24s %-11s %6d  %s\n",
 				r.Perfil.Nombre, app.Nombre, app.ID, app.Estado, app.Tareas, url)
@@ -213,12 +300,14 @@ func appsBuscar(args []string) {
 	autoFlag := fs.Bool("auto", false, "buscar solo en la cuenta que elegiría el modo auto")
 	config := fs.String("config", "", "ruta del archivo .modal.toml a leer")
 	conURL := fs.Bool("con-url", false, "resolver tambien la URL web de cada coincidencia")
+	filtro := registrarFiltrosApps(fs)
 	enJSON := fs.Bool("json", false, "salida en JSON")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--config RUTA] [--con-url] [--json]")
+		fmt.Fprintln(os.Stderr, "uso: modal-cuentas-go apps buscar <texto> [--cuenta NOMBRE] [--activas] [--con-tareas] [--estado ESTADO] [--con-url] [--json]")
 		fmt.Fprintln(os.Stderr, "Busca por nombre o id (coincidencia parcial, sin distinguir mayusculas) en todas las cuentas.")
 	}
 	_ = fs.Parse(reordenarFlags(fs, args))
+	filtro.estado = strings.ToLower(strings.TrimSpace(filtro.estado))
 	if fs.NArg() != 1 {
 		fs.Usage()
 		os.Exit(2)
@@ -252,11 +341,10 @@ func appsBuscar(args []string) {
 			if !strings.Contains(strings.ToLower(app.Nombre), texto) && !strings.Contains(strings.ToLower(app.ID), texto) {
 				continue
 			}
-			encontradas = append(encontradas, appJSON{
-				Cuenta: r.Perfil.Nombre, App: app.Nombre, ID: app.ID,
-				Estado: app.Estado, Tareas: app.Tareas,
-				URLs: r.Valor.urls[app.ID], Funciones: app.Funciones,
-			})
+			if !filtro.pasa(app) {
+				continue
+			}
+			encontradas = append(encontradas, appAJSON(r.Perfil.Nombre, app, r.Valor.urls[app.ID]))
 		}
 	}
 	if *enJSON {

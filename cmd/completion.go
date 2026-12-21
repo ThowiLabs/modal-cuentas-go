@@ -45,8 +45,8 @@ func arbolCompletado() []comandoCompletado {
 		{nombre: "precios", flags: []string{"--actualizar", "--json"}},
 		{nombre: "horas", flags: []string{"--cuenta", "--config", "--json"}},
 		{nombre: "apps", flags: []string{"--cuenta", "--auto", "--config", "--json"}, hijos: []comandoCompletado{
-			{nombre: "listar", flags: []string{"--cuenta", "--auto", "--config", "--con-url", "--json"}},
-			{nombre: "buscar", flags: []string{"--cuenta", "--auto", "--config", "--con-url", "--json"}},
+			{nombre: "listar", flags: []string{"--cuenta", "--auto", "--config", "--activas", "--con-tareas", "--estado", "--resumen", "--con-url", "--json"}},
+			{nombre: "buscar", flags: []string{"--cuenta", "--auto", "--config", "--activas", "--con-tareas", "--estado", "--con-url", "--json"}},
 			{nombre: "detener", flags: []string{"--cuenta", "--auto", "--config", "--todas", "--si", "--json"}},
 			{nombre: "eliminar", flags: []string{"--cuenta", "--auto", "--config", "--todas", "--si", "--json"}},
 			{nombre: "iniciar", flags: []string{"--cuenta", "--auto", "--config", "--si", "--json"}},

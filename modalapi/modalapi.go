@@ -34,8 +34,10 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	modal "github.com/modal-labs/modal-client/go"
@@ -308,6 +310,62 @@ func (c *Cliente) ListarApps(ctx context.Context) ([]App, error) {
 		apps = append(apps, app)
 	}
 	return apps, nil
+}
+
+// Activa dice si la app esta desplegada y atendiendo: estado
+// deployed (o detached, desplegada sin cliente conectado). Una app
+// activa puede tener 0 tareas si nadie la esta llamando; para saber
+// si hay contenedores corriendo ahora mismo, mira Tareas > 0.
+func (a App) Activa() bool {
+	return a.Estado == "deployed" || a.Estado == "detached"
+}
+
+// ListarAppsActivas devuelve solo las apps activas de la cuenta.
+func (c *Cliente) ListarAppsActivas(ctx context.Context) ([]App, error) {
+	apps, err := c.ListarApps(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var activas []App
+	for _, app := range apps {
+		if app.Activa() {
+			activas = append(activas, app)
+		}
+	}
+	return activas, nil
+}
+
+// AppsDeCuenta es el resultado de listar las apps de una cuenta en
+// ListarAppsDeCuentas: o Apps o Error, nunca los dos.
+type AppsDeCuenta struct {
+	Cuenta string
+	Apps   []App
+	Error  error
+}
+
+// ListarAppsDeCuentas lista las apps de varias cuentas en paralelo,
+// una entrada por cuenta, ordenadas por nombre de cuenta. Una cuenta
+// que falla no tumba a las demas: su entrada lleva Error.
+func ListarAppsDeCuentas(ctx context.Context, perfiles []cuentas.Perfil) []AppsDeCuenta {
+	salida := make([]AppsDeCuenta, len(perfiles))
+	var wg sync.WaitGroup
+	for i, perfil := range perfiles {
+		wg.Add(1)
+		go func(i int, perfil cuentas.Perfil) {
+			defer wg.Done()
+			salida[i].Cuenta = perfil.Nombre
+			cliente, err := Nuevo(ctx, perfil)
+			if err != nil {
+				salida[i].Error = err
+				return
+			}
+			defer cliente.Cerrar()
+			salida[i].Apps, salida[i].Error = cliente.ListarApps(ctx)
+		}(i, perfil)
+	}
+	wg.Wait()
+	sort.Slice(salida, func(i, j int) bool { return salida[i].Cuenta < salida[j].Cuenta })
+	return salida
 }
 
 // URLsWeb resuelve la URL publica de cada funcion/servidor web de la app

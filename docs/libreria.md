@@ -132,11 +132,17 @@ Es el mismo `WorkspaceBillingSummary` que usa `modal billing summary`.
 
 ```go
 apps, err := cliente.ListarApps(ctx)          // []modalapi.App
+activas, err := cliente.ListarAppsActivas(ctx) // solo deployed/detached
 app, err := cliente.BuscarApp(ctx, "nombre-o-id")
 app, err := cliente.DetenerApp(ctx, "nombre-o-id")
 app, err := cliente.IniciarApp(ctx, "nombre-o-id") // app, url, error
 app, err := cliente.EliminarApp(ctx, "nombre-o-id")
 urls := cliente.URLsWeb(ctx, app)              // URLs web de la app
+activa := app.Activa()                         // deployed o detached
+
+// Varias cuentas en paralelo, con error por cuenta:
+resultados := modalapi.ListarAppsDeCuentas(ctx, perfiles)
+// []modalapi.AppsDeCuenta{Cuenta, Apps, Error}, ordenadas por cuenta
 
 // Métricas y registros
 app, stats, err := cliente.EstadisticasApp(ctx, "nombre-o-id", desde)
