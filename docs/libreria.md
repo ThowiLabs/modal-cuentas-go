@@ -100,14 +100,17 @@ MODAL_TOKEN_ID=ak-... MODAL_TOKEN_SECRET=as-... go run ./examples/credito
 
 | Paquete | Uso |
 |---|---|
-| `modalapi` | Cliente de la API de Modal: crédito, apps, métricas, registros, volúmenes, despliegue remoto. |
-| `cuentas` | Perfiles y configuración portable (TOML), límites de gasto, token enmascarado. |
+| `modalapi` | Cliente de la API de Modal: crédito, apps, métricas, registros, volúmenes, despliegue remoto, secretos, tokens proxy, login por navegador, operaciones multi-cuenta, doctor e informe como datos. |
+| `cuentas` | Perfiles (struct plano, guardable en DB), resolver de cuenta y modo auto, alarmas, límites de gasto, y la configuración TOML portable. |
 | `costos` | Tarifas por GPU y estimaciones de costo. |
 | `proyectos` | Escaneo de proyectos `.py` y detección del nombre de la app. |
+| `guardia` | Vigilancia que apaga una app cuando el crédito libre baja de un umbral (hook, gracia, apagado en seco). |
 | `estado` | Historial de gasto y registro local de despliegues (JSON junto al ejecutable). |
 
-Lo que queda en `internal/` (`guardia`, `terminal`, `navegador`) es
-propio del CLI y no forma parte de la librería.
+Lo que queda en `internal/` (`terminal`, `navegador`) es propio del
+CLI (abrir ventanas del sistema) y no forma parte de la librería.
+Todo lo demás que hace el CLI se puede hacer con estos paquetes,
+sin archivos: ver "Panel con base de datos".
 
 ## API principal (`modalapi`)
 
@@ -268,6 +271,62 @@ err = estado.GuardarGasto([]estado.Instantanea{...})
 trabajo); si tu programa es una librería de servidor, prefiere tus
 propios almacenes y usa `estado` solo como formato compatible con el
 CLI.
+
+## Panel con base de datos
+
+Todo el CLI es integrable sin el archivo TOML: los perfiles son un
+struct plano (`cuentas.Perfil{Nombre, TokenID, TokenSecret, Activo}`,
+con tags JSON) que puedes guardar en texto plano en tu DB y cargar
+tal cual. Nada de la librería exige archivos.
+
+**Login (crear un token desde el panel):**
+
+```go
+flujo, url, codigo, err := modalapi.IniciarLogin(ctx, "7d")
+// Muestra url (y codigo) en tu panel; el usuario autoriza en su
+// navegador. Esperar bloquea hasta que autoriza:
+resultado, err := flujo.Esperar(ctx)
+// resultado.TokenID / TokenSecret / WorkspaceUsername
+perfil, err := cuentas.NuevoPerfil(resultado.WorkspaceUsername,
+	resultado.TokenID, resultado.TokenSecret)
+// INSERT INTO cuentas (nombre, token_id, token_secret) ...
+```
+
+Ojo: como el CLI oficial, el flujo levanta un servidor en
+`127.0.0.1` que la página de autorización consulta desde el
+navegador del usuario; funciona cuando el panel corre en la misma
+máquina que el navegador. En un servidor remoto esa página no
+alcanza el `127.0.0.1` del servidor. Para tokens pegados a mano,
+`modalapi.VerificarToken(ctx, id, secret)` los comprueba antes de
+guardarlos.
+
+**Varias cuentas y modo auto:**
+
+```go
+perfiles := cargarDesdeDB() // []cuentas.Perfil
+limites := cuentas.Limites{} // cero = límite por defecto ($29)
+
+creditos := modalapi.CreditoDeCuentas(ctx, perfiles, limites)
+usables := modalapi.UsablesDeCuentas(ctx, perfiles, limites)
+elegida, err := cuentas.ResolverUnica(perfiles, cuentas.OpcionesResolver{
+	Auto: true, Costo: 1.50, Usables: usables,
+})
+alarmas := cuentas.EvaluarAlarmas(cuentas.Alarmas{MinimaCuenta: 1}, usables)
+verificaciones := modalapi.VerificarCuentas(ctx, perfiles)
+corriendo, _ := modalapi.TareasCorriendo(ctx, perfiles)
+apps := modalapi.ListarAppsDeCuentas(ctx, perfiles)
+revisiones := modalapi.RevisionesCuentas(ctx, perfiles, limites, 0) // doctor
+informe := modalapi.Informe(ctx, perfiles, limites, true)           // reporte
+```
+
+`cuentas.ResolverUnica` aplica la misma precedencia que el CLI
+(explícita > auto > activa > única) y devuelve
+`cuentas.ErrSinCuentaElegida` si tu interfaz tiene que preguntar.
+`cuentas.Filtrar` es la variante para listados (todas salvo que se
+estreche). Tras desplegar, `modalapi.EsperarURL(ctx, url, timeout)`
+espera a que la URL responda. La guardia es el paquete `guardia`
+(`guardia.Vigilar` con dependencias inyectables, o su config JSON
+compatible con el CLI).
 
 ## Errores y reintentos
 

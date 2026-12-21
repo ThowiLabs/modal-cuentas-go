@@ -9,6 +9,17 @@
   cuentas usar/modo, apps abrir, --todas...). La skill lleva
   frontmatter para que los agentes la descubran, y el árbol de
   completion ganó los flags de guardia y `reporte --presupuesto`.
+- Librería 100% integrable para un panel con DB: resolver de cuenta
+  y modo auto puros en `cuentas` (el CLI los usa), evaluación de
+  alarmas, `Perfil` con tags JSON y `NuevoPerfil` validado,
+  crédito/verificación/tareas de varias cuentas en paralelo,
+  `VerificarToken`, `EsperarURL`, login en una llamada
+  (`IniciarLogin` devuelve la URL para el panel y `Esperar` el
+  token para guardar), doctor e informe como datos
+  (`RevisionesCuentas`, `Informe`) y la guardia como paquete
+  público `guardia` (antes `internal/`). `Limites{}` sin configurar
+  usa el límite por defecto. Guía con ejemplo de panel en
+  `docs/libreria.md`.
 
 ## v0.7.1 (2026-12-20)
 
