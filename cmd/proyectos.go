@@ -136,7 +136,7 @@ func verificarCredito(ctx context.Context, lista []cuentas.Perfil, limites cuent
 	}
 	usables := usablesCuentas(lista, limites)
 	delete(usables, perfil.Nombre)
-	if s := sugerirCuentas(usables, costo); s != "" {
+	if s := cuentas.ResumenUsables(usables, costo); s != "" {
 		return libre, fmt.Errorf("la cuenta %s tiene %s libre y el costo estimado es %s; no alcanza. Cuentas con crédito usable suficiente: %s",
 			perfil.Nombre, dinero(libre), dinero(costo), s)
 	}

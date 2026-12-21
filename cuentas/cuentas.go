@@ -21,11 +21,30 @@ import (
 const PresupuestoMensualPorDefecto = 30.0
 
 // Perfil es una cuenta de Modal: nombre y credenciales de su token.
+// Es un struct plano a proposito: quien usa la libreria puede
+// guardarlo donde quiera (archivo toml, base de datos en texto
+// plano, memoria) y pasarlo tal cual a modalapi.Nuevo.
 type Perfil struct {
-	Nombre      string
-	TokenID     string
-	TokenSecret string
-	Activo      bool
+	Nombre      string `json:"nombre"`
+	TokenID     string `json:"token_id"`
+	TokenSecret string `json:"token_secret"`
+	Activo      bool   `json:"activo"`
+}
+
+// NuevoPerfil crea un perfil validando nombre y credenciales, para
+// guardarlo en el almacen que sea (toml, DB, memoria). No comprueba
+// el token contra la API: eso es modalapi.VerificarToken.
+func NuevoPerfil(nombre, tokenID, tokenSecret string) (Perfil, error) {
+	nombre = strings.TrimSpace(nombre)
+	tokenID = strings.TrimSpace(tokenID)
+	tokenSecret = strings.TrimSpace(tokenSecret)
+	if err := ValidarNombrePerfil(nombre); err != nil {
+		return Perfil{}, err
+	}
+	if tokenID == "" || tokenSecret == "" {
+		return Perfil{}, fmt.Errorf("el token de %q necesita token_id y token_secret", nombre)
+	}
+	return Perfil{Nombre: nombre, TokenID: tokenID, TokenSecret: tokenSecret}, nil
 }
 
 // Origen describe de donde salio un perfil, sin revelar credenciales.

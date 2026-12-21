@@ -34,7 +34,7 @@ func seleccionarCuenta(lista []cuentas.Perfil, usables map[string]float64) (cuen
 	}
 	// La primera cuenta con usable se prefiere como posicion inicial
 	// si ninguna es activa.
-	if activaNombre(lista) == "" {
+	if _, hayActiva := cuentas.Activa(lista); !hayActiva {
 		for i, p := range lista {
 			if u, ok := usables[p.Nombre]; ok && u > 0 {
 				indice = i
