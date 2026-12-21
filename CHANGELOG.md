@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Sin publicar
+## v0.7.1 (2026-12-20)
 
 - Apps activas de un vistazo: `apps listar --activas` (deployed o
   detached), `--con-tareas` (contenedores corriendo ahora),

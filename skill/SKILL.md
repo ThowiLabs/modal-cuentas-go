@@ -29,7 +29,7 @@ Do not use it for training or inference jobs themselves, or for work that belong
 - Accounts and their tokens are read at runtime only. They are never written to the repo, logs, or reports.
 - Default spending limit per account: $29 (usable = max(0, limit − spent)). Credit resets on the 1st of each month (UTC); unused credit does not roll over.
 
-## Commands (v0.7.0)
+## Commands (v0.7.1)
 
 ```sh
 modal-cuentas-go doctor [--json]
